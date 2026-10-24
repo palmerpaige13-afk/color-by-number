@@ -5,6 +5,9 @@ import { drawPage, type Page } from "@/lib/page";
 import { canvasJpeg, makePdf, type PdfPage } from "@/lib/pdf";
 import type { Fit } from "@/lib/print";
 
+/** A card's picture is printed this far (inches) inside its cut line. */
+const CARD_BORDER = 0.125;
+
 /** Print resolution, and the most pixels on a printed page's long side (keeps memory in check). */
 const PRINT_DPI = 300;
 const MAX_PRINT_PX = 6000;
@@ -106,10 +109,15 @@ async function pageSheets(page: Page, fit: Fit, draw: DrawSheet = drawPage): Pro
   const painted = document.createElement("canvas");
   await draw(painted, page, "colored", (fit.w * dpi) / page.width);
   const finished = await sheetJpeg(painted, 0.9);
+  // A card's picture is printed a little inside its cut line (same shape, a thin white border),
+  // so a frame's lip and a not-quite-straight cut don't take any of it. The page itself is made
+  // for the full card, so its shapes are the same either way.
+  const k = fit.cut ? Math.min((fit.w - 2 * CARD_BORDER) / fit.w, (fit.h - 2 * CARD_BORDER) / fit.h) : 1;
+  const at = { x: fit.x + (fit.w * (1 - k)) / 2, y: fit.y + (fit.h * (1 - k)) / 2, w: fit.w * k, h: fit.h * k };
   return [
-    { ...outline, paperW: fit.paperW, paperH: fit.paperH, x: fit.x, y: fit.y, w: fit.w, h: fit.h, cut: fit.cut },
+    { ...outline, paperW: fit.paperW, paperH: fit.paperH, ...at, cut: fit.cut },
     { ...key, paperW: fit.paperW, paperH: fit.paperH, x: 0, y: 0, w: fit.paperW, h: fit.paperH },
-    { ...finished, paperW: fit.paperW, paperH: fit.paperH, x: fit.x, y: fit.y, w: fit.w, h: fit.h, cut: fit.cut },
+    { ...finished, paperW: fit.paperW, paperH: fit.paperH, ...at, cut: fit.cut },
   ];
 }
 
