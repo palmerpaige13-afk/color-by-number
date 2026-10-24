@@ -27,6 +27,12 @@ const MIN_CUTOUT_SHARE = 0.02;
 const SKIN_MIN_RED = 12;
 /** Only skin less red than this (Lab a) is warmed. */
 const SKIN_WARM_BELOW = 10;
+/** Faces' skin this colorful (Lab chroma, typical) is lit by a low sun (see calmSunsetSkin)... */
+const SUNSET_SKIN_CHROMA = 34;
+/** ...and is calmed to about this. */
+const SUNSET_TARGET_CHROMA = 26;
+/** Sun spots brighter than the face's typical lightness keep this share of the difference. */
+const SUNSET_HIGHLIGHT = 0.5;
 /** ...and only when that's at most this much (further off is left as the photo has it). */
 const SKIN_MAX_WARM = 3;
 /** Skin darker than this (Lab L) isn't warmed; up to twice it, partly. */
@@ -412,6 +418,58 @@ function liftShadowedFaces(data: Uint8ClampedArray, width: number, faces: Subjec
       }
     }
   }
+  return out;
+}
+
+/** Leaves the pixels as they are (see calmSunsetSkin). */
+const keepData = (d: Uint8ClampedArray, ..._rest: unknown[]) => d;
+
+/**
+ * People lit by a low sun (golden hour, the sun behind them) have orange skin with bright sun
+ * spots, which come out as orange arms and blotchy faces. When the faces' skin is that warm, all
+ * the people's skin is calmed toward normal skin: less orange, and the brightest spots pulled
+ * toward the face's typical lightness.
+ */
+function calmSunsetSkin(data: Uint8ClampedArray, width: number, faces: SubjectBox[], bodySkin?: RegionMask): Uint8ClampedArray {
+  const lab = new Float32Array(3);
+  const each = (m: RegionMask, f: (p: number) => void) => {
+    for (let y = 0; y < m.height; y++) {
+      for (let x = 0; x < m.width; x++) {
+        const px = m.x + x, py = m.y + y;
+        if (m.data[y * m.width + x] && px >= 0 && px < width && py >= 0 && py * width + px < data.length / 4) f(py * width + px);
+      }
+    }
+  };
+  const chroma: number[] = [];
+  const light: number[] = [];
+  for (const f of faces) {
+    if (!f.skin) continue;
+    each(f.skin, (p) => {
+      rgbToLab(data[p * 4], data[p * 4 + 1], data[p * 4 + 2], lab, 0);
+      chroma.push(Math.hypot(lab[1], lab[2]));
+      light.push(lab[0]);
+    });
+  }
+  if (chroma.length < 50) return data;
+  chroma.sort((a, b) => a - b);
+  light.sort((a, b) => a - b);
+  const medC = chroma[chroma.length >> 1];
+  if (medC < SUNSET_SKIN_CHROMA) return data;
+  const k = SUNSET_TARGET_CHROMA / medC;
+  const midL = light[light.length >> 1];
+  const out = Uint8ClampedArray.from(data);
+  const done = new Uint8Array(data.length / 4);
+  const calm = (p: number) => {
+    if (done[p]) return;
+    done[p] = 1;
+    rgbToLab(data[p * 4], data[p * 4 + 1], data[p * 4 + 2], lab, 0);
+    let L = lab[0];
+    if (L > midL) L = midL + (L - midL) * SUNSET_HIGHLIGHT;
+    const rgb = labToRgb(L, lab[1] * k, lab[2] * k);
+    for (let c = 0; c < 3; c++) out[p * 4 + c] = Math.max(0, Math.min(255, Math.round(rgb[c])));
+  };
+  for (const f of faces) if (f.skin) each(f.skin, calm);
+  if (bodySkin) each(bodySkin, calm);
   return out;
 }
 
@@ -877,7 +935,7 @@ export async function makePage(
     return runPipelineAsync(
     // Faces shown: the people straight from the photo; else hair, skin and clothes simplified.
     photoColors
-      ? { ...main, data: warmSkin(sheets > 1 && !ownColors ? liftShadowedFaces(colored(main, faces, bodySkin, twoLayers ? COLORFUL_PEOPLE : 1), main.width, faces) : colored(main, faces, bodySkin, twoLayers ? COLORFUL_PEOPLE : 1), main.width, faces, bodySkin), importance: ownColors && !realPeople ? petsImportant(even(map.importance), animals, main.width) : even(map.importance), faces: faces.filter((f) => ownColors || f.width * f.height >= main.width * main.height * ownFaceMin).map((f) => ({ ...f, hair: undefined, hairOwn: ownColors ? f.hair : headTop(f), colors: f.width * f.height < main.width * main.height * ownFaceMin ? SMALL_FACE_COLORS : undefined })), looseHair: ownColors ? hair : undefined, animals: ownColors && !realPeople ? animals : undefined, bodySkin, clothes: sheets <= 1 || !ownColors ? clothes : undefined, faceStyle: "own" as const, cutout }
+      ? { ...main, data: (sheets <= 1 ? calmSunsetSkin : keepData)(warmSkin(sheets > 1 && !ownColors ? liftShadowedFaces(colored(main, faces, bodySkin, twoLayers ? COLORFUL_PEOPLE : 1), main.width, faces) : colored(main, faces, bodySkin, twoLayers ? COLORFUL_PEOPLE : 1), main.width, faces, bodySkin), main.width, faces, bodySkin), importance: ownColors && !realPeople ? petsImportant(even(map.importance), animals, main.width) : even(map.importance), faces: faces.filter((f) => ownColors || f.width * f.height >= main.width * main.height * ownFaceMin).map((f) => ({ ...f, hair: undefined, hairOwn: ownColors ? f.hair : headTop(f), colors: f.width * f.height < main.width * main.height * ownFaceMin ? SMALL_FACE_COLORS : undefined })), looseHair: ownColors ? hair : undefined, animals: ownColors && !realPeople ? animals : undefined, bodySkin, clothes: sheets <= 1 || !ownColors ? clothes : undefined, faceStyle: "own" as const, cutout }
       : { ...main, data: colored(main, faces, bodySkin, twoLayers ? COLORFUL_PEOPLE : 1), importance: even(map.importance), faces, faceStyle: faceOn ? "card" : "shaded", cutout, animals, clothes, bodySkin, held },
     {
       ...budget(twoLayers ? PEOPLE_SHARE : 1),
