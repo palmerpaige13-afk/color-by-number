@@ -854,7 +854,7 @@ export async function detectSubjects(
   await breathe();
   if (seg && mainPeople.length) faceBoxes.push(...facesFromSegmentation(seg, faceBoxes));
   const heads = peopleCut ? await headsOf(faceBoxes).catch(() => null) : null;
-  if (peopleCut) extendHair(faceBoxes, peopleCut.hair, heads);
+  if (peopleCut) extendHair(faceBoxes, peopleCut.hair, heads, peopleCut.pastHair, peopleCut.mask);
   if (peopleCut) {
     // People whose faces aren't in the picture (cropped at the shoulders) get a stand-in: their
     // clothes start from the top middle of their own box, as if their face were just above
@@ -1329,10 +1329,24 @@ export async function detectSubjects(
    * (on the whole person and around every face), each hair pixel going to the head it is
    * nearest to by steps through the hair.
    */
-  function extendHair(faces: SubjectBox[], hairAll: Uint8Array, heads: Int16Array | null) {
+  function extendHair(faces: SubjectBox[], hairAll: Uint8Array, heads: Int16Array | null, pastHair: Uint8Array, person: Uint8Array) {
     // Hair the person-tap segmenter puts on someone else is never this head's.
     const others = (p: number, o: number) => !!heads && heads[p] !== 0 && heads[p] !== o;
     const n = workW * workH;
+    const inFaceSquare = (p: number) => {
+      const x = p % workW, y = (p - x) / workW;
+      return faces.some((f) => f.hair && x >= f.hair.x && y >= f.hair.y && x < f.hair.x + f.hair.width && y < f.hair.y + f.hair.height);
+    };
+    // Hair the square looked at past someone's own found, where no face's closer look saw hair,
+    // is what's beside a head (a tree trunk between two heads), not hair: it goes back to the
+    // background. (Hair the person's own square found, and long hair a face's look confirms,
+    // stay.)
+    const faceHair = new Uint8Array(n);
+    for (const f of faces) if (f.hair) paint(f.hair, faceHair);
+    for (let p = 0; p < n; p++) {
+      if (!pastHair[p] || faceHair[p] || !inFaceSquare(p)) continue;
+      hairAll[p] = person[p] = 0;
+    }
     const isHair = Uint8Array.from(hairAll);
     for (const f of faces) if (f.hair) paint(f.hair, isHair);
     const owner = new Int16Array(n);
@@ -1532,10 +1546,14 @@ export async function detectSubjects(
     bodySkin: Uint8Array;
     hair: Uint8Array;
     held: Uint8Array;
+    /** Hair found only in a square looked at past someone's own, never in anyone's own square. */
+    pastHair: Uint8Array;
   } {
     const mask = new Uint8Array(workW * workH);
     const held = new Uint8Array(workW * workH);
     const hair = new Uint8Array(workW * workH);
+    const pastHair = new Uint8Array(workW * workH);
+    const ownHair = new Uint8Array(workW * workH);
     const clothes = new Uint8Array(workW * workH);
     const bodySkin = new Uint8Array(workW * workH);
     const N = SEGMENT_SIZE;
@@ -1603,6 +1621,11 @@ export async function detectSubjects(
             }
             continue;
           }
+          const hv =
+            (hrAt(ui, vi) * (1 - fu) + hrAt(ui + 1, vi) * fu) * (1 - fv) +
+            (hrAt(ui, vi + 1) * (1 - fu) + hrAt(ui + 1, vi + 1) * fu) * fv;
+          // Hair found only past the person's own square is checked again later (see extendHair).
+          if (skip && hv >= 0.5) pastHair[y * workW + x] = 1;
           if (b < 0.5) mask[y * workW + x] = 1;
           const c =
             (clAt(ui, vi) * (1 - fu) + clAt(ui + 1, vi) * fu) * (1 - fv) +
@@ -1612,10 +1635,8 @@ export async function detectSubjects(
             (skAt(ui, vi) * (1 - fu) + skAt(ui + 1, vi) * fu) * (1 - fv) +
             (skAt(ui, vi + 1) * (1 - fu) + skAt(ui + 1, vi + 1) * fu) * fv;
           if (s >= 0.5) bodySkin[y * workW + x] = 1;
-          const hv =
-            (hrAt(ui, vi) * (1 - fu) + hrAt(ui + 1, vi) * fu) * (1 - fv) +
-            (hrAt(ui, vi + 1) * (1 - fu) + hrAt(ui + 1, vi + 1) * fu) * fv;
           if (hv >= 0.5) hair[y * workW + x] = 1;
+          if (hv >= 0.5 && !skip) ownHair[y * workW + x] = 1;
           const o =
             (otAt(ui, vi) * (1 - fu) + otAt(ui + 1, vi) * fu) * (1 - fv) +
             (otAt(ui, vi + 1) * (1 - fu) + otAt(ui + 1, vi + 1) * fu) * fv;
@@ -1681,7 +1702,8 @@ export async function detectSubjects(
     // A child held in someone's arms is "held" in their crop but clothes in the child's own:
     // clothes win.
     for (let p = 0; p < held.length; p++) if (clothes[p] || bodySkin[p] || hair[p]) held[p] = 0;
-    return { mask, clothes, bodySkin, hair, held };
+    for (let p = 0; p < pastHair.length; p++) if (ownHair[p]) pastHair[p] = 0;
+    return { mask, clothes, bodySkin, hair, held, pastHair };
   }
 }
 
