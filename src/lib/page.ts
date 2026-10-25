@@ -70,6 +70,10 @@ const DISTINCT = 10;
 const DARK_DISTINCT = 14;
 /** ...easing back to the usual difference as the lighter of the two gets this light (Lab L). */
 const DARK_KEY_L = 40;
+/** Two colors both darker than this (Lab L)... */
+const SAME_BLACK_L = 11;
+/** ...and this close in tint (ΔE of a and b) are the same black (see canMerge). */
+const SAME_BLACK_TINT = 8;
 /**
  * Photos lose some color on the way to a handful of paints (averaging, smoothing), so the
  * paint colors are made livelier: more saturated, by LIVELY (skin a little less, so faces
@@ -355,6 +359,12 @@ export function buildPage(
   // clothes) of two people who touch shares a number only if it's exactly the same color, so
   // faces cheek to cheek don't read as one face, nor two people's clothes as one piece. (A
   // person's arms and legs are exact copies of their face's color, so they still join it.)
+  const nearBlacks = (a: Cluster, b: Cluster) =>
+    maxColors === Infinity &&
+    !a.faces &&
+    !b.faces &&
+    Math.max(a.lab[0], b.lab[0]) < SAME_BLACK_L &&
+    Math.hypot(a.lab[1] - b.lab[1], a.lab[2] - b.lab[2]) < SAME_BLACK_TINT;
   const canMerge = (a: Cluster, b: Cluster, d2: number) => {
     if ((a.faces && b.hair) || (a.hair && b.faces)) return false;
     // With people in the photo's own colors, faces' colors and everything else (hair right
@@ -375,6 +385,11 @@ export function buildPage(
       d2 < need2(a, b)
     )
       return true;
+    // Two near-blacks of the same tint (a black and an olive-black) color in the same however
+    // they're nudged (two swatches you can't tell apart), so they share a number even where
+    // they meet or are two people's: each keeps its own outline. A navy or a brown keeps its
+    // own (dark jeans stay blue). Pages only, not skin.
+    if (nearBlacks(a, b)) return d2 < need2(a, b);
     if (keptApart(a, b)) return false;
     if (a.who.size && b.who.size && touch(a.who, b.who)) {
       // Two people's clothes so nearly the same color that they'd look alike colored in anyway
@@ -490,7 +505,7 @@ export function buildPage(
     clusters = [...groups.values(), ...rest];
     // People's colors join a scene color only when nearly the same (it's taken as it is).
     merge(
-      (a, b) => !(hasScene(a) && hasScene(b)) && (hasScene(a) === hasScene(b) || labDist2(a.lab, 0, b.lab, 0) < need2(a, b) * NEAR_SAME * NEAR_SAME),
+      (a, b) => !(hasScene(a) && hasScene(b)) && (hasScene(a) === hasScene(b) || nearBlacks(a, b) || labDist2(a.lab, 0, b.lab, 0) < need2(a, b) * NEAR_SAME * NEAR_SAME),
       (cs) => counted(cs).length > maxColors,
     );
   } else {
