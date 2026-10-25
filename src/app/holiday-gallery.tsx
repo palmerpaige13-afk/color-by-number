@@ -4,8 +4,8 @@ import Link from "next/link";
 import { noSaving, Watermark } from "@/app/watermark";
 import { useEffect, useRef, useState } from "react";
 import type { HalloweenDesign } from "@/lib/halloween/designs";
-import type { Holiday } from "@/lib/holidays";
-import { drawHalloweenPage, makeHalloweenPage, previewSvg, withMath, withTimes, type HalloweenPage } from "@/lib/halloween/make";
+import type { Holiday, HolidayTheme } from "@/lib/holidays";
+import { drawHalloweenPage, makeHalloweenPage, previewSvg, withDecimals, withFractions, withMath, withTimes, type HalloweenPage } from "@/lib/halloween/make";
 import { Checkout, paymentsOn } from "@/app/checkout";
 import { pagePdf, pagesPdf, saveFile } from "@/lib/page-pdf";
 import { PRODUCTS, priceLabel } from "@/lib/price";
@@ -18,8 +18,36 @@ const FONT_FRAC = fontFraction(FIT.w) * 1.25;
 /** Older kids' pages: the usual smallest size, so their pictures can have smaller shapes. */
 const OLDER_FONT_FRAC = fontFraction(FIT.w);
 
+/** Who the pages are for: ages 5–6, 7–9 (harder pages), or 10 and up (the hardest). */
+type Age = "young" | "older" | "teen";
+/**
+ * What's in each shape: its number, or a problem whose answer gives the color (adding or
+ * take-away, multiplication, or multiplying a fraction or a decimal).
+ */
+type Problems = "numbers" | "add" | "times" | "fractions" | "decimals";
+/** The choices of what's in each shape, for each age. */
+const PROBLEMS_FOR: Record<Age, Problems[]> = {
+  young: ["numbers", "add", "times"],
+  older: ["numbers", "add", "times"],
+  teen: ["numbers", "times", "fractions", "decimals"],
+};
+/** How each choice of what's in the shapes is shown. */
+const PROBLEM_TILES: Record<Problems, { art: string; title: string; detail: string }> = {
+  numbers: { art: "7", title: "Numbers", detail: "Color each shape by its number" },
+  add: { art: "3 + 4", title: "Adding & take-away", detail: "Problems up to 20" },
+  times: { art: "6 × 7", title: "Multiplication", detail: "Times tables up to 10 × 10" },
+  fractions: { art: "¾ × 8", title: "Fractions", detail: "Multiply a fraction by a whole number" },
+  decimals: { art: "0.4 × 6", title: "Decimals", detail: "Multiply a decimal by a whole number" },
+};
+/** Makes a page's problems of each kind. */
+const MAKERS: Record<Exclude<Problems, "numbers">, (hp: HalloweenPage) => HalloweenPage> = {
+  add: withMath,
+  times: withTimes,
+  fractions: withFractions,
+  decimals: withDecimals,
+};
 /** A gallery picture's drawing, with numbers or with math problems. */
-const thumbKey = (d: HalloweenDesign, math: boolean) => (math ? `${d.id}:math` : d.id);
+const thumbKey = (d: HalloweenDesign, problems: Problems) => (problems === "numbers" ? d.id : `${d.id}:${problems}`);
 
 const previewUrl = (d: HalloweenDesign) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(previewSvg(d))}`;
 /** Gallery pictures are drawn at this share of the page's full size. */
@@ -37,27 +65,31 @@ function pageFor(d: HalloweenDesign, fontFrac: number): Promise<HalloweenPage> {
   return p;
 }
 
-/** Each design's page with math problems instead of numbers, made once (multiplication for older kids). */
+/** Each design's page with each kind of math problem instead of numbers, made once. */
 const mathPages = new Map<string, HalloweenPage>();
-function mathFor(hp: HalloweenPage, times: boolean): HalloweenPage {
-  let m = mathPages.get(hp.design.id);
-  if (!m) mathPages.set(hp.design.id, (m = times ? withTimes(hp) : withMath(hp)));
+function mathFor(hp: HalloweenPage, problems: Exclude<Problems, "numbers">): HalloweenPage {
+  const key = `${hp.design.id}:${problems}`;
+  let m = mathPages.get(key);
+  if (!m) mathPages.set(key, (m = MAKERS[problems](hp)));
   return m;
 }
 
 /** A holiday's gallery of ready-made pages (see lib/holidays). */
 export function HolidayGallery({ holiday }: { holiday: Holiday }) {
   const th = holiday.theme;
-  /** The harder pages for ages 7–9 (multiplication) instead of the ones for ages 5–6. */
-  const [older, setOlder] = useState(false);
-  const set = older ? holiday.older : holiday;
+  /** Who the pages are for: each age has its own set of pages. */
+  const [age, setAge] = useState<Age>("young");
+  const set = age === "teen" ? holiday.teen : age === "older" ? holiday.older : holiday;
   const DESIGNS = set.designs;
-  const fontFrac = older ? OLDER_FONT_FRAC : FONT_FRAC;
+  const fontFrac = age === "young" ? FONT_FRAC : OLDER_FONT_FRAC;
   const pageOf = (d: HalloweenDesign) => pageFor(d, fontFrac);
-  /** Shapes show math problems (addition and subtraction; multiplication for older kids) instead of their numbers. */
-  const [math, setMath] = useState(false);
+  /** What's in each shape. */
+  const [problems, setProblems] = useState<Problems>("numbers");
+  const math = problems !== "numbers";
+  /** The answers are in the color key (not the colors' own numbers, as with adding). */
+  const answersInKey = math && problems !== "add";
   /** The page as shown and downloaded: with math problems when chosen. */
-  const shown = (hp: HalloweenPage) => (math ? mathFor(hp, older) : hp);
+  const shown = (hp: HalloweenPage) => (problems !== "numbers" ? mathFor(hp, problems) : hp);
   const [chosen, setChosen] = useState<HalloweenDesign | null>(null);
   const [made, setMade] = useState<HalloweenPage | null>(null);
   const [colored, setColored] = useState(false);
@@ -78,7 +110,7 @@ export function HolidayGallery({ holiday }: { holiday: Holiday }) {
   const allNumbered = DESIGNS.every((d) => numbered[d.id]) ? true : DESIGNS.some((d) => numbered[d.id]) ? null : false;
 
   /** Draws the numbered gallery picture of `d`, if it isn't drawn yet. */
-  async function drawThumb(d: HalloweenDesign, withProblems = math) {
+  async function drawThumb(d: HalloweenDesign, withProblems = problems) {
     const key = thumbKey(d, withProblems);
     if (thumbs[key]) return;
     // Let the spinner show before the page is made (it holds the main thread briefly).
@@ -86,7 +118,7 @@ export function HolidayGallery({ holiday }: { holiday: Holiday }) {
     try {
       const canvas = document.createElement("canvas");
       const hp = await pageOf(d);
-      await drawHalloweenPage(canvas, withProblems ? mathFor(hp, older) : hp, "outline", THUMB_SCALE);
+      await drawHalloweenPage(canvas, withProblems !== "numbers" ? mathFor(hp, withProblems) : hp, "outline", THUMB_SCALE);
       const url = canvas.toDataURL("image/png");
       setThumbs((t) => ({ ...t, [key]: url }));
     } catch {
@@ -94,9 +126,10 @@ export function HolidayGallery({ holiday }: { holiday: Holiday }) {
     }
   }
 
-  /** Switches between the pages for ages 5–6 and the harder ones for 7–9. */
-  function chooseAge(on: boolean) {
-    setOlder(on);
+  /** Switches to another age's pages (what's in the shapes stays, if that age has it). */
+  function chooseAge(a: Age) {
+    setAge(a);
+    if (!PROBLEMS_FOR[a].includes(problems)) setProblems("numbers");
     setChosen(null);
     setMade(null);
     setColored(false);
@@ -104,10 +137,10 @@ export function HolidayGallery({ holiday }: { holiday: Holiday }) {
     latest.current = null;
   }
 
-  /** Switches between numbers and math problems; the numbered gallery pictures are redrawn. */
-  async function chooseMath(on: boolean) {
-    setMath(on);
-    for (const d of DESIGNS) if (numbered[d.id]) await drawThumb(d, on);
+  /** Switches between numbers and the two kinds of math problems; the numbered gallery pictures are redrawn. */
+  async function chooseProblems(p: Problems) {
+    setProblems(p);
+    for (const d of DESIGNS) if (numbered[d.id]) await drawThumb(d, p);
   }
 
   function toggleNumbers(d: HalloweenDesign) {
@@ -123,8 +156,8 @@ export function HolidayGallery({ holiday }: { holiday: Holiday }) {
   }
 
   useEffect(() => {
-    if (made && canvasRef.current) drawHalloweenPage(canvasRef.current, math ? mathFor(made, older) : made, colored ? "colored" : "outline");
-  }, [made, colored, math, older]);
+    if (made && canvasRef.current) drawHalloweenPage(canvasRef.current, problems !== "numbers" ? mathFor(made, problems) : made, colored ? "colored" : "outline");
+  }, [made, colored, problems]);
 
   /** The design last picked: a page finished for an earlier pick is dropped. */
   const latest = useRef<HalloweenDesign | null>(null);
@@ -154,7 +187,7 @@ export function HolidayGallery({ holiday }: { holiday: Holiday }) {
     await new Promise((r) => setTimeout(r, 30));
     try {
       const page = shown(hp);
-      saveFile(await pagePdf(page.page, FIT, (c, _page, view, s) => drawHalloweenPage(c, page, view, s)), `${holiday.id}-${hp.design.id}${math ? "-math" : ""}.pdf`);
+      saveFile(await pagePdf(page.page, FIT, (c, _page, view, s) => drawHalloweenPage(c, page, view, s)), `${holiday.id}-${hp.design.id}${math ? `-${problems}` : ""}.pdf`);
     } catch {
       setError("Sorry, something went wrong making the PDF.");
     } finally {
@@ -171,7 +204,7 @@ export function HolidayGallery({ holiday }: { holiday: Holiday }) {
       const all = [];
       for (const d of DESIGNS) all.push(shown(await pageOf(d)));
       const pdf = await pagesPdf(all.map((hp) => ({ page: hp.page, fit: FIT, draw: (c, _page, view, s) => drawHalloweenPage(c, hp, view, s) })));
-      saveFile(pdf, `${holiday.id}-all-pages${older ? "-ages-7-9" : ""}${math ? "-math" : ""}.pdf`);
+      saveFile(pdf, `${holiday.id}-all-pages${age === "teen" ? "-ages-10-up" : age === "older" ? "-ages-7-9" : ""}${math ? `-${problems}` : ""}.pdf`);
     } catch {
       setError("Sorry, something went wrong making the PDF.");
     } finally {
@@ -198,20 +231,50 @@ export function HolidayGallery({ holiday }: { holiday: Holiday }) {
         <p className="mt-1 text-zinc-600 dark:text-zinc-400">{holiday.intro}</p>
       </header>
 
-      <div role="radiogroup" aria-label="Age" className="flex self-start rounded-full border-2 border-zinc-200 p-1 dark:border-zinc-800">
-        {[false, true].map((on) => (
-          <button
-            key={String(on)}
-            type="button"
-            role="radio"
-            aria-checked={older === on}
-            onClick={() => older !== on && chooseAge(on)}
-            className={`rounded-full px-4 py-1.5 font-semibold transition-colors ${older === on ? th.on : `text-zinc-600 dark:text-zinc-400 ${th.hoverText}`}`}
+      <section aria-label="Pick your pages" className="flex flex-col gap-5 rounded-2xl border-2 border-zinc-200 p-4 sm:p-5 dark:border-zinc-800">
+        <div className="flex flex-col gap-2">
+          <h2 className="text-lg font-bold">1. Who&apos;s coloring?</h2>
+          <div role="radiogroup" aria-label="Age" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {(["young", "older", "teen"] as const).map((a) => (
+              <ChoiceTile
+                key={a}
+                th={th}
+                checked={age === a}
+                onPick={() => age !== a && chooseAge(a)}
+                art={a === "teen" ? "🧑" : a === "older" ? "👦" : "🧒"}
+                title={a === "teen" ? "Ages 10+" : a === "older" ? "Ages 7–9" : "Ages 5–6"}
+                detail={
+                  a === "teen"
+                    ? `${holiday.teen.designs.length} hardest pages, the most shapes`
+                    : a === "older"
+                      ? `${holiday.older.designs.length} harder pages, smaller shapes`
+                      : `${holiday.designs.length} pages, bigger shapes`
+                }
+                row
+              />
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-col gap-2">
+          <h2 className="text-lg font-bold">2. What&apos;s in each shape?</h2>
+          <div
+            role="radiogroup"
+            aria-label="Numbers or math problems"
+            className={`grid grid-cols-1 gap-3 ${PROBLEMS_FOR[age].length === 4 ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}
           >
-            {on ? `Ages 7–9 · ${holiday.older.designs.length} harder pages` : `Ages 5–6 · ${holiday.designs.length} pages`}
-          </button>
-        ))}
-      </div>
+            {PROBLEMS_FOR[age].map((p) => (
+              <ChoiceTile key={p} th={th} checked={problems === p} onPick={() => problems !== p && chooseProblems(p)} {...PROBLEM_TILES[p]} row />
+            ))}
+          </div>
+          {math && (
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              {answersInKey
+                ? "Every shape has a problem. Solve it, then find its answer in the color key: that's the color to use."
+                : "Every shape has an adding or take-away problem. Its answer is the color's number."}
+            </p>
+          )}
+        </div>
+      </section>
 
       <section className={`flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center ${th.banner}`}>
         <div className="flex-1">
@@ -241,33 +304,6 @@ export function HolidayGallery({ holiday }: { holiday: Holiday }) {
         />
       )}
 
-      <div className="flex flex-col gap-2 rounded-2xl border-2 border-zinc-200 p-4 sm:flex-row sm:items-center dark:border-zinc-800">
-        <div className="flex-1">
-          <p className="font-bold">{older ? "Numbers or multiplication?" : "Numbers or math?"}</p>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            {older
-              ? "With math problems, every shape has a multiplication problem (times tables up to 10 × 10). Its answer is in the color key."
-              : "With math problems, every shape has an adding or take-away problem (up to 20). Its answer is the color's number."}
-          </p>
-        </div>
-        <div role="radiogroup" aria-label="Numbers or math problems" className="flex shrink-0 rounded-full border-2 border-zinc-200 p-0.5 dark:border-zinc-800">
-          {[false, true].map((on) => (
-            <button
-              key={String(on)}
-              type="button"
-              role="radio"
-              aria-checked={math === on}
-              onClick={() => math !== on && chooseMath(on)}
-              className={`rounded-full px-3 py-1 text-sm font-semibold transition-colors ${
-                math === on ? th.on : `text-zinc-600 dark:text-zinc-400 ${th.hoverText}`
-              }`}
-            >
-              {on ? (older ? "Multiplication" : "Math problems") : "Numbers"}
-            </button>
-          ))}
-        </div>
-      </div>
-
       <div className="-mb-4 flex items-center justify-end gap-2">
         <span className="text-sm text-zinc-500">Show all:</span>
         <div role="radiogroup" aria-label="Show all pictures" className="flex rounded-full border-2 border-zinc-200 p-0.5 dark:border-zinc-800">
@@ -282,7 +318,7 @@ export function HolidayGallery({ holiday }: { holiday: Holiday }) {
                 allNumbered === on ? th.on : `text-zinc-600 dark:text-zinc-400 ${th.hoverText}`
               }`}
             >
-              {on ? (math ? "With math" : "With numbers") : "Colored"}
+              {on ? (math ? "With problems" : "With numbers") : "Colored"}
             </button>
           ))}
         </div>
@@ -291,7 +327,7 @@ export function HolidayGallery({ holiday }: { holiday: Holiday }) {
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {DESIGNS.map((d) => {
           const showNumbers = !!numbered[d.id];
-          const thumb = thumbs[thumbKey(d, math)];
+          const thumb = thumbs[thumbKey(d, problems)];
           return (
             <li
               key={d.id}
@@ -390,7 +426,7 @@ export function HolidayGallery({ holiday }: { holiday: Holiday }) {
           </div>
           {made && math && (
             <p className="text-center text-sm text-zinc-600 dark:text-zinc-400">
-              {older ? "Solve each problem, then find its answer in the key: that's the color to use." : "Solve each problem: its answer is the number of the color to use."}
+              {answersInKey ? "Solve each problem, then find its answer in the key: that's the color to use." : "Solve each problem: its answer is the number of the color to use."}
             </p>
           )}
           {made && (
@@ -406,5 +442,44 @@ export function HolidayGallery({ holiday }: { holiday: Holiday }) {
         </section>
       )}
     </main>
+  );
+}
+
+/** One choice of a "Pick your pages" step: a big tile, with a check when it's the one chosen. */
+function ChoiceTile({ th, checked, onPick, art, title, detail, row = false }: {
+  th: HolidayTheme;
+  checked: boolean;
+  onPick: () => void;
+  art: string;
+  title: string;
+  detail: string;
+  /** On a phone, laid out as a row (its picture beside the words), the tiles stacked. */
+  row?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={checked}
+      onClick={onPick}
+      className={`relative flex rounded-xl border-2 p-3 text-left transition-colors ${
+        row ? "flex-row items-center gap-3 pr-10 sm:flex-col sm:items-start sm:gap-0.5 sm:pr-3" : "flex-col items-start gap-0.5"
+      } ${
+        checked ? `${th.chosen} ${th.banner}` : `border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 ${th.hoverBorder}`
+      }`}
+    >
+      {checked && (
+        <span className={`absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full text-sm font-bold ${th.on}`} aria-hidden>
+          ✓
+        </span>
+      )}
+      <span className={`font-bold leading-tight ${row ? "w-12 shrink-0 text-lg sm:w-auto sm:text-2xl" : "text-2xl"}`} aria-hidden>
+        {art}
+      </span>
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="font-bold">{title}</span>
+        <span className="text-sm text-zinc-600 dark:text-zinc-400">{detail}</span>
+      </span>
+    </button>
   );
 }

@@ -15,6 +15,12 @@ export type Product =
   | "thanksgiving-older-all"
   | "christmas-older"
   | "christmas-older-all"
+  | "halloween-teen"
+  | "halloween-teen-all"
+  | "thanksgiving-teen"
+  | "thanksgiving-teen-all"
+  | "christmas-teen"
+  | "christmas-teen-all"
   | "mural-2"
   | "mural-4"
   | "mural-9"
@@ -91,6 +97,36 @@ export const PRODUCTS: Record<Product, { cents: number; name: string; descriptio
     cents: 700,
     name: "All 10 harder Christmas color-by-number pages (ages 7–9)",
     description: "Every harder Christmas page in one PDF, each with its color key, Letter size",
+  },
+  "halloween-teen": {
+    cents: 150,
+    name: "Halloween color-by-number PDF (ages 10+)",
+    description: "A Letter-size Halloween color-by-number page for ages 10+, with fraction and decimal multiplication, and its color key",
+  },
+  "halloween-teen-all": {
+    cents: 700,
+    name: "All 10 hardest Halloween color-by-number pages (ages 10+)",
+    description: "Every hardest Halloween page in one PDF, each with its color key, Letter size",
+  },
+  "thanksgiving-teen": {
+    cents: 150,
+    name: "Thanksgiving color-by-number PDF (ages 10+)",
+    description: "A Letter-size Thanksgiving color-by-number page for ages 10+, with fraction and decimal multiplication, and its color key",
+  },
+  "thanksgiving-teen-all": {
+    cents: 700,
+    name: "All 10 hardest Thanksgiving color-by-number pages (ages 10+)",
+    description: "Every hardest Thanksgiving page in one PDF, each with its color key, Letter size",
+  },
+  "christmas-teen": {
+    cents: 150,
+    name: "Christmas color-by-number PDF (ages 10+)",
+    description: "A Letter-size Christmas color-by-number page for ages 10+, with fraction and decimal multiplication, and its color key",
+  },
+  "christmas-teen-all": {
+    cents: 700,
+    name: "All 10 hardest Christmas color-by-number pages (ages 10+)",
+    description: "Every hardest Christmas page in one PDF, each with its color key, Letter size",
   },
 };
 

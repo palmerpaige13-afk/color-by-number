@@ -6,6 +6,7 @@ import { DESIGNS as HALLOWEEN, type HalloweenDesign } from "@/lib/halloween/desi
 import { THANKSGIVING } from "@/lib/holidays/thanksgiving";
 import { CHRISTMAS } from "@/lib/holidays/christmas";
 import { CHRISTMAS_OLDER, HALLOWEEN_OLDER, THANKSGIVING_OLDER } from "@/lib/holidays/older";
+import { CHRISTMAS_TEEN, HALLOWEEN_TEEN, THANKSGIVING_TEEN } from "@/lib/holidays/teen";
 import type { Product } from "@/lib/price";
 
 /** Tailwind classes for a holiday's colors (written out in full so Tailwind keeps them). */
@@ -39,6 +40,8 @@ export interface Holiday {
   bundle: Product;
   /** Harder pages for ages 7–9, with multiplication problems. */
   older: { designs: HalloweenDesign[]; product: Product; bundle: Product };
+  /** The hardest pages, for ages 10 and up (fraction and decimal multiplication). */
+  teen: { designs: HalloweenDesign[]; product: Product; bundle: Product };
   theme: HolidayTheme;
 }
 
@@ -52,6 +55,7 @@ export const HOLIDAYS: Record<Holiday["id"], Holiday> = {
     product: "halloween",
     bundle: "halloween-all",
     older: { designs: HALLOWEEN_OLDER, product: "halloween-older", bundle: "halloween-older-all" },
+    teen: { designs: HALLOWEEN_TEEN, product: "halloween-teen", bundle: "halloween-teen-all" },
     theme: {
       banner: "bg-orange-100 dark:bg-orange-950",
       bannerTitle: "text-orange-950 dark:text-orange-100",
@@ -74,6 +78,7 @@ export const HOLIDAYS: Record<Holiday["id"], Holiday> = {
     product: "thanksgiving",
     bundle: "thanksgiving-all",
     older: { designs: THANKSGIVING_OLDER, product: "thanksgiving-older", bundle: "thanksgiving-older-all" },
+    teen: { designs: THANKSGIVING_TEEN, product: "thanksgiving-teen", bundle: "thanksgiving-teen-all" },
     theme: {
       banner: "bg-amber-100 dark:bg-amber-950",
       bannerTitle: "text-amber-950 dark:text-amber-100",
@@ -96,6 +101,7 @@ export const HOLIDAYS: Record<Holiday["id"], Holiday> = {
     product: "christmas",
     bundle: "christmas-all",
     older: { designs: CHRISTMAS_OLDER, product: "christmas-older", bundle: "christmas-older-all" },
+    teen: { designs: CHRISTMAS_TEEN, product: "christmas-teen", bundle: "christmas-teen-all" },
     theme: {
       banner: "bg-emerald-100 dark:bg-emerald-950",
       bannerTitle: "text-emerald-950 dark:text-emerald-100",

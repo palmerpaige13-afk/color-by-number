@@ -7,7 +7,7 @@ import { C, INK, eye, flower, line, star, wrapped, type HalloweenDesign } from "
 const f = (n: number) => n.toFixed(1);
 
 /** Sunburst: `n` wedges around (cx, cy) out past the picture's edge, in `colors` by turn. */
-function sunburst(cx: number, cy: number, n: number, colors: string[]) {
+export function sunburst(cx: number, cy: number, n: number, colors: string[]) {
   const R = 700;
   return Array.from({ length: n }, (_, i) => {
     const a0 = (i / n) * 2 * Math.PI, a1 = ((i + 1) / n) * 2 * Math.PI;
@@ -19,7 +19,7 @@ function sunburst(cx: number, cy: number, n: number, colors: string[]) {
  * Stained glass: rings around (cx, cy) cut into wedges, each piece in the next color, so
  * neighbors always differ (`colors` should have a length not dividing evenly into `n`).
  */
-function glass(cx: number, cy: number, radii: number[], n: number, colors: string[]) {
+export function glass(cx: number, cy: number, radii: number[], n: number, colors: string[]) {
   const out: string[] = [];
   radii.forEach((r1, ri) => {
     const r0 = ri ? radii[ri - 1] : 0;
@@ -35,7 +35,7 @@ function glass(cx: number, cy: number, radii: number[], n: number, colors: strin
 }
 
 /** Petals in a ring around (cx, cy): `n` ellipses at radius `r`, alternating colors. */
-function petals(cx: number, cy: number, n: number, r: number, rx: number, ry: number, colors: string[], turn = 0) {
+export function petals(cx: number, cy: number, n: number, r: number, rx: number, ry: number, colors: string[], turn = 0) {
   return Array.from({ length: n }, (_, i) => {
     const a = turn + (i / n) * 2 * Math.PI;
     const x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
@@ -44,7 +44,7 @@ function petals(cx: number, cy: number, n: number, r: number, rx: number, ry: nu
 }
 
 /** Quilt blocks: a grid of squares split corner to corner, the halves in alternating colors. */
-function quilt(cell: number, colors: [string, string, string, string]) {
+export function quilt(cell: number, colors: [string, string, string, string]) {
   const out: string[] = [];
   for (let r = 0; r < Math.ceil(400 / cell); r++) {
     for (let c = 0; c < Math.ceil(400 / cell); c++) {
@@ -58,7 +58,7 @@ function quilt(cell: number, colors: [string, string, string, string]) {
 }
 
 /** Feathers or scales: rows of half circles, each row shifted, colors by turn. */
-function scales(x0: number, y0: number, w: number, h: number, r: number, colors: string[]) {
+export function scales(x0: number, y0: number, w: number, h: number, r: number, colors: string[]) {
   const out: string[] = [];
   for (let row = 0, y = y0 + h; y > y0 - r; row++, y -= r * 0.9) {
     for (let x = x0 - (row % 2) * r; x < x0 + w + r; x += r * 2) {
@@ -69,12 +69,12 @@ function scales(x0: number, y0: number, w: number, h: number, r: number, colors:
 }
 
 /** A maple leaf centered at (cx, cy), turned by `deg`. */
-function maple(cx: number, cy: number, s: number, deg: number, fill: string) {
+export function maple(cx: number, cy: number, s: number, deg: number, fill: string) {
   return `<path transform="translate(${cx} ${cy}) rotate(${deg}) scale(${s})" d="M0 -34 L8 -16 L24 -22 L18 -4 L32 2 L14 10 L18 26 L0 18 L-18 26 L-14 10 L-32 2 L-18 -4 L-24 -22 L-8 -16 Z" fill="${fill}"/>`;
 }
 
 /** A window with four panes in two colors, and its frame. */
-function window4(x: number, y: number, w: number, h: number, a: string, b: string, frame: string) {
+export function window4(x: number, y: number, w: number, h: number, a: string, b: string, frame: string) {
   const hw = (w - 6) / 2, hh = (h - 6) / 2;
   return (
     `<rect x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" fill="${frame}"/>` +
@@ -84,7 +84,7 @@ function window4(x: number, y: number, w: number, h: number, a: string, b: strin
 }
 
 /** A pumpkin in three lobes, with its stem and leaf. */
-function pumpkin(cx: number, cy: number, rx: number, ry: number, side: string, mid: string) {
+export function pumpkin(cx: number, cy: number, rx: number, ry: number, side: string, mid: string) {
   return (
     `<rect x="${f(cx - rx * 0.1)}" y="${f(cy - ry - rx * 0.3)}" width="${f(rx * 0.2)}" height="${f(rx * 0.4)}" rx="3" fill="${C.brown}"/>` +
     `<path d="M${cx} ${f(cy - ry - rx * 0.12)} Q${f(cx + rx * 0.5)} ${f(cy - ry - rx * 0.55)} ${f(cx + rx * 0.7)} ${f(cy - ry - rx * 0.1)} Q${f(cx + rx * 0.35)} ${f(cy - ry + rx * 0.05)} ${cx} ${f(cy - ry - rx * 0.12)} Z" fill="${C.green}"/>` +
@@ -95,7 +95,7 @@ function pumpkin(cx: number, cy: number, rx: number, ry: number, side: string, m
 }
 
 /** A present with a ribbon and bow. */
-function present(x: number, y: number, w: number, h: number, box: string, ribbon: string) {
+export function present(x: number, y: number, w: number, h: number, box: string, ribbon: string) {
   const m = x + w / 2;
   return (
     `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${box}"/><rect x="${m - 7}" y="${y}" width="14" height="${h}" fill="${ribbon}"/>` +
@@ -104,14 +104,14 @@ function present(x: number, y: number, w: number, h: number, box: string, ribbon
 }
 
 /** Six-line snowflakes in ink. */
-function flakes(points: [number, number][], r = 8) {
+export function flakes(points: [number, number][], r = 8) {
   return points
     .map(([x, y]) => line([0, 60, 120].map((a) => { const dx = r * Math.cos((a * Math.PI) / 180), dy = r * Math.sin((a * Math.PI) / 180); return `M${f(x - dx)} ${f(y - dy)} L${f(x + dx)} ${f(y + dy)}`; }).join(" "), 2.5))
     .join("");
 }
 
 /** A penguin standing at (cx, base), `s` its size. */
-function penguin(cx: number, base: number, s: number, scarf: string) {
+export function penguin(cx: number, base: number, s: number, scarf: string) {
   const top = base - 150 * s;
   return (
     `<ellipse cx="${cx}" cy="${f(base - 70 * s)}" rx="${f(56 * s)}" ry="${f(76 * s)}" fill="${C.slate}"/>` +

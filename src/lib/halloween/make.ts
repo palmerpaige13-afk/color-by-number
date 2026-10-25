@@ -323,3 +323,47 @@ export function withTimes(hp: HalloweenPage): HalloweenPage {
   );
   return { ...hp, page: { ...hp.page, labels, answers } };
 }
+
+/** Fractions for fraction problems: ones Arial draws as one character, so problems stay short. */
+const FRACTIONS: [string, number][] = [["½", 0.5], ["¼", 0.25], ["¾", 0.75], ["1½", 1.5], ["2½", 2.5]];
+/** Decimals for decimal problems. */
+const DECIMALS: [string, number][] = [["0.2", 0.2], ["0.3", 0.3], ["0.4", 0.4], ["0.5", 0.5], ["0.6", 0.6], ["0.8", 0.8], ["1.5", 1.5], ["2.5", 2.5]];
+/** Biggest whole number a fraction or decimal is multiplied by. */
+const PART_TIMES_MAX = 40;
+
+/**
+ * The page with a problem multiplying a fraction or a decimal by a whole number on every
+ * shape (ages 10 and up): ¾ × 12, 0.4 × 6. Each color's number in the key becomes its answer
+ * (different for every color, smallest for color 1); fraction problems have whole-number
+ * answers, decimal ones may have a decimal (2.4). The same design always gets the same problems.
+ */
+function withParts(hp: HalloweenPage, parts: [string, number][], wholeOnly: boolean, tag: string): HalloweenPage {
+  const rand = seeded(`${hp.design.id}${tag}`);
+  const ways = new Map<number, [string, number][]>();
+  for (const [label, v] of parts) {
+    for (let b = 2; b <= (v >= 1 ? 12 : PART_TIMES_MAX); b++) {
+      const ans = Math.round(v * b * 10) / 10;
+      if (wholeOnly && !Number.isInteger(ans)) continue;
+      if (ans < 1 || ans > 40) continue;
+      ways.set(ans, [...(ways.get(ans) ?? []), [label, b]]);
+    }
+  }
+  // Answers that can be asked more than one way first, so problems vary.
+  const pool = [...ways.keys()].map((v) => ({ v, r: rand() })).sort((x, y) => ways.get(y.v)!.length - ways.get(x.v)!.length || x.r - y.r).map(({ v }) => v);
+  const answers = pool.slice(0, hp.page.key.length).sort((x, y) => x - y);
+  const labels = hp.page.layers.map(({ result }, li) =>
+    Array.from({ length: result.regionCount }, (_, i) => {
+      const n = hp.page.numbers[li][result.regionColor[i]];
+      if (!n) return undefined;
+      const options = ways.get(answers[n - 1])!;
+      const [part, b] = options[Math.floor(rand() * options.length)];
+      return rand() < 0.5 ? `${part} × ${b}` : `${b} × ${part}`;
+    }),
+  );
+  return { ...hp, page: { ...hp.page, labels, answers } };
+}
+
+/** Fraction problems (¾ × 12): whole-number answers in the key. */
+export const withFractions = (hp: HalloweenPage) => withParts(hp, FRACTIONS, true, "½");
+/** Decimal problems (0.4 × 6): answers in the key, some of them decimals. */
+export const withDecimals = (hp: HalloweenPage) => withParts(hp, DECIMALS, false, ".");
