@@ -361,6 +361,7 @@ export function runPipeline(input: PipelineInput, params: PipelineParams): Pipel
     0,
     Infinity,
     params.cardScene,
+    input.edgeBarriers,
   );
 
   if (faces) colorMap = removeHeadShadows(colorMap, w, h, paletteLab, faces.kind, group);
@@ -463,7 +464,7 @@ export function runPipeline(input: PipelineInput, params: PipelineParams): Pipel
     }
     const budget = Math.max(params.maxShapes, Math.round(partRegions + params.maxShapes * OWN_REST_SHARE));
     if (counted.count > budget) {
-      colorMap = mergeRegions(counted, w, h, paletteLab, () => true, group, budget, BUDGET_PART_DIST);
+      colorMap = mergeRegions(counted, w, h, paletteLab, () => true, group, budget, BUDGET_PART_DIST, false, input.edgeBarriers);
     }
   }
 
@@ -492,6 +493,7 @@ export function runPipeline(input: PipelineInput, params: PipelineParams): Pipel
       0,
       Infinity,
       params.cardScene,
+      input.edgeBarriers,
     );
   }
 
@@ -518,7 +520,7 @@ export function runPipeline(input: PipelineInput, params: PipelineParams): Pipel
       faces?.kind[left.color[id]] === PartKind.hair && left.area[id] >= w * h * HAIR_BAND_SHARE && pts.radius[id] >= minPrint * HAIR_BAND;
     const tooSmall = (id: number) => pts.radius[id] < need(id) && left.color[id] !== background && !band(id);
     if (pts.radius.some((_, id) => tooSmall(id))) {
-      colorMap = mergeRegions(left, w, h, paletteLab, (id, area) => area === left.area[id] && tooSmall(id), blankOnly, 0, Infinity, params.cardScene);
+      colorMap = mergeRegions(left, w, h, paletteLab, (id, area) => area === left.area[id] && tooSmall(id), blankOnly, 0, Infinity, params.cardScene, input.edgeBarriers);
     }
   }
   // On a small page a bouquet's flowers are too small for a number and join what's around

@@ -97,6 +97,8 @@ export interface PipelineInput {
   height: number;
   /** RGBA, already downscaled to working resolution. */
   data: Uint8ClampedArray;
+  /** Optional source-paper boundaries: right/down edge strengths for each working pixel. */
+  edgeBarriers?: Float32Array;
   /** Optional 0..1 per pixel; higher keeps more detail (faces, people, buildings). */
   importance?: Float32Array;
   /** Detected faces; each is kept as its own outlined area. */

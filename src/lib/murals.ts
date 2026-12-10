@@ -14,6 +14,7 @@ export interface MuralPicture {
 }
 
 export const MURAL_PICTURES: MuralPicture[] = [
+  { id: "nutcracker-soldiers-cropped", title: "Nutcracker Soldiers", credit: "Cropped illustration", faces: true },
   { id: "christ-the-consolator", title: "Christ the Consolator", credit: "Carl Bloch", faces: true },
   { id: "sermon-on-the-mount", title: "The Sermon on the Mount", credit: "Carl Bloch", faces: true },
   { id: "good-shepherd", title: "The Good Shepherd", credit: "Bernhard Plockhorst", faces: true },

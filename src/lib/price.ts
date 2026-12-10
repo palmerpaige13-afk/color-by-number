@@ -40,9 +40,9 @@ export const PRODUCTS: Record<Product, { cents: number; name: string; descriptio
   },
   "mural-2": { cents: 500, name: "Color-by-number mural, 2 sheets", description: "Your photo as a mural of 2 Letter sheets, with its color key" },
   "mural-4": { cents: 500, name: "Color-by-number mural, 4 sheets", description: "Your photo as a mural of 4 Letter sheets, with its color key" },
-  "mural-9": { cents: 900, name: "Color-by-number mural, 9 sheets", description: "Your photo as a mural of 9 Letter sheets, with its color key" },
-  "mural-16": { cents: 1600, name: "Color-by-number mural, 16 sheets", description: "Your photo as a mural of 16 Letter sheets, with its color key" },
-  "mural-36": { cents: 3600, name: "Color-by-number mural, 36 sheets", description: "Your photo as a mural of 36 Letter sheets, with its color key" },
+  "mural-9": { cents: 700, name: "Color-by-number mural, 9 sheets", description: "Your photo as a mural of 9 Letter sheets, with its color key" },
+  "mural-16": { cents: 1500, name: "Color-by-number mural, 16 sheets", description: "Your photo as a mural of 16 Letter sheets, with its color key" },
+  "mural-36": { cents: 2500, name: "Color-by-number mural, 36 sheets", description: "Your photo as a mural of 36 Letter sheets, with its color key" },
   "halloween-all": {
     cents: 700,
     name: "All 15 Halloween color-by-number pages",

@@ -20,10 +20,18 @@ const CHOICES = [
     tint: "bg-sky-100 text-sky-950 hover:bg-sky-200 dark:bg-sky-950 dark:text-sky-100 dark:hover:bg-sky-900",
   },
   {
+    href: "/seasonal",
+    emoji: "🗓️",
+    title: "Seasonal pages",
+    blurb: "Twelve monthly color-by-number pictures, about 30 minutes each. One Letter-size page per month.",
+    price: null,
+    tint: "bg-rose-100 text-rose-950 hover:bg-rose-200 dark:bg-rose-950 dark:text-rose-100 dark:hover:bg-rose-900",
+  },
+  {
     href: "/halloween",
     emoji: "🎃",
     title: "Halloween pages",
-    blurb: "Ready-made Halloween pictures to print and color: 15 for ages 5–6, plus 10 harder ones with multiplication for ages 7–9.",
+    blurb: "Ready-made Halloween pictures to print and color: 15 for ages 5–6, plus 10 each for ages 7–9 and 10+. Choose numbers or age-appropriate math problems.",
     price: priceLabel("halloween"),
     tint: "bg-orange-100 text-orange-950 hover:bg-orange-200 dark:bg-orange-950 dark:text-orange-100 dark:hover:bg-orange-900",
   },
@@ -31,7 +39,7 @@ const CHOICES = [
     href: "/thanksgiving",
     emoji: "🦃",
     title: "Thanksgiving pages",
-    blurb: "Ready-made Thanksgiving pictures to print and color: 15 for ages 5–6, plus 10 harder ones with multiplication for ages 7–9.",
+    blurb: "Ready-made Thanksgiving pictures to print and color: 15 for ages 5–6, plus 10 each for ages 7–9 and 10+. Choose numbers or age-appropriate math problems.",
     price: priceLabel("thanksgiving"),
     tint: "bg-amber-100 text-amber-950 hover:bg-amber-200 dark:bg-amber-950 dark:text-amber-100 dark:hover:bg-amber-900",
   },
@@ -39,7 +47,7 @@ const CHOICES = [
     href: "/christmas",
     emoji: "🎄",
     title: "Christmas pages",
-    blurb: "Ready-made Christmas pictures to print and color: 15 for ages 5–6, plus 10 harder ones with multiplication for ages 7–9.",
+    blurb: "Ready-made Christmas pictures to print and color: 15 for ages 5–6, plus 10 each for ages 7–9 and 10+. Choose numbers or age-appropriate math problems.",
     price: priceLabel("christmas"),
     tint: "bg-emerald-100 text-emerald-950 hover:bg-emerald-200 dark:bg-emerald-950 dark:text-emerald-100 dark:hover:bg-emerald-900",
   },
@@ -64,7 +72,7 @@ export default function Home() {
               </span>
               <span className="text-xl font-bold">{c.title}</span>
               <span className="opacity-80">{c.blurb}</span>
-              <span className="mt-auto rounded-full bg-white/70 px-3 py-1 text-sm font-semibold dark:bg-black/30">{c.price.startsWith("from") ? c.price : `${c.price} a page`}</span>
+              {c.price && <span className="mt-auto rounded-full bg-white/70 px-3 py-1 text-sm font-semibold dark:bg-black/30">{c.price.startsWith("from") ? c.price : `${c.price} a page`}</span>}
             </Link>
           </li>
         ))}

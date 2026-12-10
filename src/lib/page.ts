@@ -34,7 +34,7 @@ export interface Page {
   layers: Layer[];
   /** Per layer: palette index -> color number (0 = not numbered). */
   numbers: Uint8Array[];
-  key: { n: number; rgb: RGB }[];
+  key: { n: number; rgb: RGB; markerCode?: string }[];
   /** Number of shapes to color, over all layers. */
   shapes: number;
   /** Smallest readable number as a share of the page width, set by the print size. */
@@ -49,6 +49,17 @@ export interface Page {
    * answer of a multiplication problem: 12, 18, 24…). The colors stay numbered 1, 2, 3 inside.
    */
   answers?: number[];
+  /** Optional source-derived linework for a repeated pale background pattern. */
+  patternOverlay?: {
+    edges: Float32Array;
+    diamondColor: Uint8Array;
+    colorNumbers: [number, number];
+    width: number;
+    height: number;
+    x: number;
+    y: number;
+    scale: number;
+  };
   /**
    * The scene's colors (pages with people on a layer of their own): by the scene's palette
    * index, its color group, its color before and as printed. Given back to buildPage when the
@@ -952,19 +963,88 @@ export function drawPage(canvas: HTMLCanvasElement, page: Page, view: "outline" 
     }
   });
   if (view === "colored") fillGaps(img.data, painted, W, H);
+  if (view === "colored" && page.patternOverlay) {
+    const pattern = page.patternOverlay;
+    const scale = pattern.scale * pxScale;
+    for (let Y = 0; Y < H; Y++) for (let X = 0; X < W; X++) {
+      if (!painted[Y * W + X]) continue;
+      const lx = Math.floor((X + 0.5 + ox - pattern.x * pxScale) / scale);
+      const ly = Math.floor((Y + 0.5 + oy - pattern.y * pxScale) / scale);
+      if (lx < 0 || ly < 0 || lx >= pattern.width || ly >= pattern.height) continue;
+      const parity = pattern.diamondColor[ly * pattern.width + lx];
+      const number = parity < 2 ? pattern.colorNumbers[parity] : 0;
+      const rgb = number ? page.key[number - 1]?.rgb : undefined;
+      if (!rgb) continue;
+      const q = (Y * W + X) * 4;
+      img.data[q] = rgb[0]; img.data[q + 1] = rgb[1]; img.data[q + 2] = rgb[2];
+    }
+  }
   ctx.putImageData(img, 0, 0);
+
+  if (page.patternOverlay) {
+    const pattern = page.patternOverlay;
+    const scale = pattern.scale * pxScale;
+    const xOffset = pattern.x * pxScale - ox;
+    const yOffset = pattern.y * pxScale - oy;
+    const sx0 = region ? Math.max(0, Math.floor((region.x - pattern.x) / pattern.scale) - 1) : 0;
+    const sy0 = region ? Math.max(0, Math.floor((region.y - pattern.y) / pattern.scale) - 1) : 0;
+    const sx1 = region ? Math.min(pattern.width, Math.ceil((region.x + region.w - pattern.x) / pattern.scale) + 1) : pattern.width;
+    const sy1 = region ? Math.min(pattern.height, Math.ceil((region.y + region.h - pattern.y) / pattern.scale) + 1) : pattern.height;
+    ctx.beginPath();
+    for (let y = sy0; y < sy1; y++) {
+      for (let x = sx0; x < sx1; x++) {
+        const p = y * pattern.width + x;
+        const edge = p * 2;
+        if (x + 1 < pattern.width && pattern.edges[edge] > 0.5) {
+          const X = xOffset + (x + 1) * scale;
+          const Y = yOffset + (y + 0.5) * scale;
+          ctx.moveTo(X, Y - scale / 2);
+          ctx.lineTo(X, Y + scale / 2);
+        }
+        if (y + 1 < pattern.height && pattern.edges[edge + 1] > 0.5) {
+          const X = xOffset + (x + 0.5) * scale;
+          const Y = yOffset + (y + 1) * scale;
+          ctx.moveTo(X - scale / 2, Y);
+          ctx.lineTo(X + scale / 2, Y);
+        }
+      }
+    }
+    ctx.strokeStyle = `rgb(${EDGE.join(",")})`;
+    ctx.lineWidth = Math.max(1, W / 1800);
+    ctx.stroke();
+  }
 
   // Outlines: smooth lines along every border between shapes (and around a cut-out).
   ctx.strokeStyle = `rgb(${EDGE.join(",")})`;
   ctx.lineWidth = Math.max(1, W / 1500);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
+  const isPatternPaperAt = (X: number, Y: number) => {
+    const pattern = page.patternOverlay;
+    if (!pattern) return false;
+    const scale = pattern.scale * pxScale;
+    const x = Math.floor((X + ox - pattern.x * pxScale) / scale);
+    const y = Math.floor((Y + oy - pattern.y * pxScale) / scale);
+    return x >= 0 && y >= 0 && x < pattern.width && y < pattern.height && pattern.diamondColor[y * pattern.width + x] < 2;
+  };
   placed.forEach((layer) => {
     ctx.beginPath();
     for (const line of layerOutlines(layer.result, layer.outlineBlank)) {
-      ctx.moveTo(layer.x + line[0] * layer.scale, layer.y + line[1] * layer.scale);
+      let penDown = false;
       for (let i = 2; i < line.length; i += 2) {
-        ctx.lineTo(layer.x + line[i] * layer.scale, layer.y + line[i + 1] * layer.scale);
+        const x0 = layer.x + line[i - 2] * layer.scale;
+        const y0 = layer.y + line[i - 1] * layer.scale;
+        const x1 = layer.x + line[i] * layer.scale;
+        const y1 = layer.y + line[i + 1] * layer.scale;
+        let paperSamples = 0;
+        for (let sample = 1; sample <= 5; sample++) {
+          const t = sample / 6;
+          if (isPatternPaperAt(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)) paperSamples++;
+        }
+        if (paperSamples >= 3) { penDown = false; continue; }
+        if (!penDown) ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        penDown = true;
       }
     }
     ctx.stroke();

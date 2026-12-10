@@ -111,7 +111,7 @@ function dropUnusedColors(page: Page): Page {
   const renumber = new Map<number, number>();
   const key = page.key.filter((k) => used.has(k.n)).map((k, i) => {
     renumber.set(k.n, i + 1);
-    return { n: i + 1, rgb: k.rgb };
+    return { n: i + 1, rgb: k.rgb, markerCode: k.markerCode };
   });
   const layers = page.layers.map((l) => {
     const r = l.result;

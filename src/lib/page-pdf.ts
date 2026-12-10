@@ -44,7 +44,6 @@ function drawKeySheet(page: Page, fit: Fit): HTMLCanvasElement {
   const cell = (W - 2 * m) / cols;
   const sw = Math.min(cell * 0.45, 0.45 * KEY_DPI);
   const top = m + 0.55 * KEY_DPI;
-  ctx.font = `bold ${Math.round(sw * 0.7)}px Arial, sans-serif`;
   ctx.textBaseline = "middle";
   page.key.forEach(({ n, rgb }, i) => {
     const x = m + (i % cols) * cell;
@@ -55,7 +54,10 @@ function drawKeySheet(page: Page, fit: Fit): HTMLCanvasElement {
     ctx.lineWidth = 2;
     ctx.strokeRect(x, y, sw, sw);
     ctx.fillStyle = "#222";
-    ctx.fillText(String(page.answers?.[n - 1] ?? n), x + sw + 0.08 * KEY_DPI, y + sw / 2);
+    const code = page.key[i].markerCode;
+    ctx.font = `bold ${Math.round(sw * (code ? 0.38 : 0.7))}px Arial, sans-serif`;
+    const answer = page.answers?.[n - 1] ?? n;
+    ctx.fillText(code ? `${answer}:${code}` : String(answer), x + sw + 0.08 * KEY_DPI, y + sw / 2);
   });
   return canvas;
 }

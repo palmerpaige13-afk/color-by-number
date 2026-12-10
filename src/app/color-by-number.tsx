@@ -85,6 +85,8 @@ const MAX_UNDO = 30;
 
 /** A mural sheet shown big is drawn this many pixels wide (sharp on big screens). */
 const BIG_SHEET_PX = 1600;
+const MAX_PHOTO_ZOOM = 1.5;
+const PHOTO_ZOOM_STEP = 1.15;
 /** A press that moves less than this (px) is a tap, not a drag of the brush. */
 const TAP_SLOP = 8;
 
@@ -137,6 +139,8 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
   /** Picture choices by Fix it: faces with eyes, nose and mouth; the whole photo, not framed closer. */
   const [showFaces, setShowFaces] = useState(false);
   const [zoomOut, setZoomOut] = useState(false);
+  /** Crop zoom used to make a subject larger when the automatic people finder misses it. */
+  const [photoZoom, setPhotoZoom] = useState(1);
   /** Whether zooming changes anything: the photo has people framed closer than the whole photo. */
   const [canZoom, setCanZoom] = useState(false);
   /** The photo, and the people and faces found in it, kept while it's the same photo (see generate). */
@@ -519,6 +523,7 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
     }
     setError(null);
     setResult(null);
+    setPhotoZoom(1);
     setFile(f);
     setPhotoUrl((old) => {
       if (old) URL.revokeObjectURL(old);
@@ -539,9 +544,10 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
     return () => clearInterval(id);
   }, [busy]);
 
-  async function generate(options: { faces?: boolean; zoomOut?: boolean } = {}) {
+  async function generate(options: { faces?: boolean; zoomOut?: boolean; photoZoom?: number } = {}) {
     const withFaces = options.faces ?? showFaces;
     const wide = options.zoomOut ?? zoomOut;
+    const cropZoom = options.photoZoom ?? photoZoom;
     if (!file) return;
     setProgress(0);
     setBusy("Finding people and faces…");
@@ -564,7 +570,7 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
     }
     const { page, fit: pageFit, shows, people, faces } = await makePage(
       photo,
-      { printSize: pageSize, difficulty: testLevel() ?? difficulty, faces: withFaces, zoomOut: wide, colorful: muralMode && extraColors, ownColors: !muralMode, natural: muralMode && !galleryPick },
+      { printSize: pageSize, difficulty: testLevel() ?? difficulty, faces: withFaces, zoomOut: wide, photoZoom: cropZoom, colorful: muralMode && extraColors, ownColors: !muralMode, natural: muralMode && (!galleryPick || galleryPick === "nutcracker-soldiers-cropped") },
       { onStep: setBusy, onNote: setFocusNote },
     );
     setFit(pageFit);
@@ -972,6 +978,39 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
 
           {fixing && (
             <div className="flex flex-col gap-2 rounded-xl border border-violet-200 bg-violet-50 p-3 print:hidden dark:border-violet-900 dark:bg-violet-950/30">
+              {muralMode && (
+                <div className="flex flex-wrap items-center gap-2 border-b border-violet-200 pb-2 text-sm dark:border-violet-900">
+                  <span className="font-semibold">Photo framing</span>
+                  <button
+                    type="button"
+                    disabled={!!busy || photoZoom >= MAX_PHOTO_ZOOM}
+                    onClick={() => {
+                      if (fixLog.length && !window.confirm("Changing the photo framing remakes the page, so your fixes will be lost. Continue?")) return;
+                      const nextZoom = Math.min(MAX_PHOTO_ZOOM, photoZoom * PHOTO_ZOOM_STEP);
+                      setPhotoZoom(nextZoom);
+                      generate({ photoZoom: nextZoom });
+                    }}
+                    className="rounded-full border border-violet-300 bg-white px-3 py-1.5 font-semibold text-violet-700 hover:bg-violet-100 disabled:opacity-40 dark:bg-zinc-900 dark:text-violet-300"
+                  >
+                    Zoom in
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!!busy || photoZoom === 1}
+                    onClick={() => {
+                      if (fixLog.length && !window.confirm("Resetting the photo framing remakes the page, so your fixes will be lost. Continue?")) return;
+                      setPhotoZoom(1);
+                      generate({ photoZoom: 1 });
+                    }}
+                    className="rounded-full border border-violet-300 bg-white px-3 py-1.5 font-semibold text-violet-700 hover:bg-violet-100 disabled:opacity-40 dark:bg-zinc-900 dark:text-violet-300"
+                  >
+                    Reset framing
+                  </button>
+                  <span className="text-zinc-600 dark:text-zinc-400">
+                    {photoZoom.toFixed(1)}× · closer framing may trim figures at the edges
+                  </span>
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Fix tool">
                 {TOOLS.map((t) => (
                   <button
@@ -1232,7 +1271,7 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
           <div>
             <h2 className="mb-2 font-semibold">Color key</h2>
             <ul className="grid grid-cols-4 gap-2 sm:grid-cols-7">
-              {key.map(({ n, rgb }) => {
+              {key.map(({ n, rgb, markerCode }) => {
                 const choosing = fixing && tool === "color" && !!picked;
                 return (
                   <li key={n}>
@@ -1246,7 +1285,7 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
                         className="h-7 w-7 shrink-0 rounded-md border border-zinc-300 print:[print-color-adjust:exact]"
                         style={{ background: `rgb(${rgb.join(",")})` }}
                       />
-                      <span className="font-mono text-sm font-semibold">{n}</span>
+                      <span className="font-mono text-sm font-semibold">{n}{markerCode ? ` · ${markerCode}` : ""}</span>
                     </button>
                   </li>
                 );

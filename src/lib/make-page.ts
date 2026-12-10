@@ -11,6 +11,8 @@ import { importanceMap, structureMap, type SubjectBox } from "@/lib/pipeline/imp
 import { buildPage, minLabelRadius, type Layer, type Page, type SceneColors } from "@/lib/page";
 import { runPipelineAsync } from "@/lib/run-pipeline";
 import { labToRgb, rgbToLab } from "@/lib/pipeline/color";
+import { clarifyPaleDiamondPattern } from "@/lib/pipeline/pattern";
+import { bilateralSmooth } from "@/lib/pipeline/smooth";
 import { MURALS, cardShape, fitOnPaper, fontFraction, isMural, pictureShape, type Fit, type PrintSizeId } from "@/lib/print";
 
 /** Page pixels per working pixel of the most detailed layer. */
@@ -94,6 +96,11 @@ const MURAL_MAX_SHAPES = 7000;
 /** A mural's numbers print this much smaller than a page's (about 4.5 pt), and its shapes can be this much smaller. */
 const MURAL_FONT = 0.75;
 const MURAL_SHAPE_SIZE = 0.8;
+/** One extra edge-preserving pass softens watercolor texture in an uploaded mural. */
+const UPLOADED_MURAL_EXTRA_SMOOTH_PASSES = 1;
+/** Pale, low-chroma paper tones in an uploaded mural's patterned background. */
+const MURAL_PAPER_MIN_CHANNEL = 170;
+const MURAL_PAPER_MAX_SPREAD = 90;
 /** A mural's people get this many times their share of the picture in shapes (the scene the rest). */
 const MURAL_PEOPLE_DETAIL = 1.6;
 /** ...and a mural's faces keep this much finer detail still (a crowd's small faces: eyes, a beard). */
@@ -119,6 +126,8 @@ const MURAL_MAX_WORKING = 2600;
 const MURAL_MIN_WORKING = 1800;
 /** A mural's colors, at most. */
 const MURAL_MAX_COLORS = 30;
+/** Uploaded murals may need extra pale shades to keep subtle background patterns distinct. */
+const UPLOADED_MURAL_PALETTE = 30;
 /** Detail kept everywhere on a mural (0-1: how much plain areas count as important). */
 const MURAL_MIN_IMPORTANCE = 0.6;
 /**
@@ -196,6 +205,19 @@ function localVariation(data: Uint8ClampedArray, w: number, h: number, r: number
   const mean = box(Y);
   const sq = box(Y.map((v) => v * v));
   return mean.map((m, p) => Math.sqrt(Math.max(0, sq[p] - m * m)));
+}
+
+/** Softens watercolor variation in pale mural backgrounds while leaving stronger figure colors alone. */
+function softenPaleMuralBackground(data: Uint8ClampedArray, w: number, h: number): Uint8ClampedArray {
+  const smooth = bilateralSmooth(data, w, h, 1);
+  const out = Uint8ClampedArray.from(data);
+  for (let p = 0; p < w * h; p++) {
+    const i = p * 4;
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    if (Math.min(r, g, b) < MURAL_PAPER_MIN_CHANNEL || Math.max(r, g, b) - Math.min(r, g, b) > MURAL_PAPER_MAX_SPREAD) continue;
+    for (let c = 0; c < 3; c++) out[i + c] = Math.round(data[i + c] * 0.5 + smooth[i + c] * 0.5);
+  }
+  return out;
 }
 
 /**
@@ -718,10 +740,16 @@ export async function loadPhoto(file: Blob): Promise<Photo> {
 export interface PageChoices {
   printSize: PrintSizeId;
   difficulty: Difficulty;
+  /** Optional page-specific palette count for curated color-by-number pages. */
+  paletteSize?: number;
+  /** Optional ceiling for the number of shapes on a curated page. */
+  maxShapes?: number;
   /** People in the photo's own colors, faces and all, or simplified with blank faces. */
   faces: boolean;
   /** The whole photo around the people, not framed closer on them. */
   zoomOut: boolean;
+  /** Centered crop scale for people the automatic finder didn't recognize. */
+  photoZoom?: number;
   /** A mural's plain areas in extra colors (see COLORFUL_HUE). */
   colorful?: boolean;
   /**
@@ -752,7 +780,7 @@ export interface MadePage {
 /** Makes a page. `onStep` hears each step as it starts, and `onNote` what was found. */
 export async function makePage(
   photo: Photo,
-  { printSize, difficulty, faces: askedFaces, zoomOut, colorful: askedColorful, ownColors = false, natural = false }: PageChoices,
+  { printSize, difficulty, paletteSize, maxShapes, faces: askedFaces, zoomOut, photoZoom = 1, colorful: askedColorful, ownColors = false, natural = false }: PageChoices,
   { onStep, onNote }: { onStep?: (step: string) => void; onNote?: (note: string) => void } = {},
 ): Promise<MadePage> {
   const { full } = photo;
@@ -766,14 +794,21 @@ export async function makePage(
   // A mural is many pages' worth of detail: more shapes in all (about MURAL_SHAPES_PER_SHEET
   // per sheet) and a bigger working raster, so each sheet is as full as a Letter page.
   const sheets = isMural(printSize) ? MURALS.find((m) => m.id === printSize)!.sheets : 1;
-  const base = DIFFICULTY_PARAMS[difficulty];
+  const base = {
+    ...DIFFICULTY_PARAMS[difficulty],
+    ...(paletteSize ? { paletteSize } : {}),
+    ...(maxShapes ? { maxShapes } : {}),
+  };
   const params =
     sheets > 1
       ? {
           ...base,
+          paletteSize: natural && !extraColors ? UPLOADED_MURAL_PALETTE : base.paletteSize,
           maxShapes: Math.min(MURAL_MAX_SHAPES, MURAL_SHAPES_PER_SHEET * sheets),
           minArea: base.minArea * MURAL_SHAPE_SIZE,
           minRadius: base.minRadius * Math.sqrt(MURAL_SHAPE_SIZE),
+          boundaryPasses: natural ? Math.max(0, base.boundaryPasses - 1) : base.boundaryPasses,
+          smoothPasses: base.smoothPasses + (natural ? UPLOADED_MURAL_EXTRA_SMOOTH_PASSES : 0),
         }
       : base;
   // A mural's colors are shared by everyone coloring it: few enough for one box of markers.
@@ -811,6 +846,33 @@ export async function makePage(
   } else {
     const shape = ownColors && isMural(printSize) ? null : pictureShape(printSize, full.width / full.height);
     if (shape) photoRect = toAspect(photoRect, shape, photoRect);
+  }
+  if (photoZoom > 1) {
+    const factor = Math.min(1.5, photoZoom);
+    if (frame) {
+      const width = frame.scene.width / factor;
+      const height = frame.scene.height / factor;
+      const cx = frame.subjects.x + frame.subjects.width / 2;
+      const cy = frame.subjects.y + frame.subjects.height / 2;
+      frame = {
+        ...frame,
+        scene: {
+          x: Math.min(frame.scene.x + frame.scene.width - width, Math.max(frame.scene.x, cx - width / 2)),
+          y: Math.min(frame.scene.y + frame.scene.height - height, Math.max(frame.scene.y, cy - height / 2)),
+          width,
+          height,
+        },
+      };
+    } else {
+      const width = photoRect.width / factor;
+      const height = photoRect.height / factor;
+      photoRect = {
+        x: photoRect.x + (photoRect.width - width) / 2,
+        y: photoRect.y + (photoRect.height - height) / 2,
+        width,
+        height,
+      };
+    }
   }
 
   // The main layer: the people (and pets) on their own when there are some, else the photo.
@@ -894,10 +956,18 @@ export async function makePage(
     mainScale = (k * mainRect.width) / main.width;
     pageWidth = frame.scene.width * k;
   }
+  const patternedPaper = natural && !extraColors && !twoLayers && subjects.length === 0
+    ? clarifyPaleDiamondPattern(main.data, main.width, main.height)
+    : null;
   /** A mural's working image with its plain areas in extra colors (if asked), people left alone. */
   // Faces, hair and bare skin keep their own colors; clothes (a white robe) get gentler extra colors.
   const colored = (img: { width: number; height: number; data: Uint8ClampedArray }, faceBoxes: SubjectBox[], skin?: RegionMask, strength = 1) => {
-    if (sheets <= 1 || !extraColors) return img.data;
+    if (sheets <= 1) return img.data;
+    if (!extraColors) {
+      return natural && !twoLayers && subjects.length === 0
+        ? patternedPaper?.data ?? softenPaleMuralBackground(img.data, img.width, img.height)
+        : img.data;
+    }
     // A mural of someone's own photo: the people keep their own colors (only the scene behind
     // them gets extra ones).
     if (natural && img === main && twoLayers) return img.data;
@@ -936,7 +1006,19 @@ export async function makePage(
     // Faces shown: the people straight from the photo; else hair, skin and clothes simplified.
     photoColors
       ? { ...main, data: (sheets <= 1 ? calmSunsetSkin : keepData)(warmSkin(sheets > 1 && !ownColors ? liftShadowedFaces(colored(main, faces, bodySkin, twoLayers ? COLORFUL_PEOPLE : 1), main.width, faces) : colored(main, faces, bodySkin, twoLayers ? COLORFUL_PEOPLE : 1), main.width, faces, bodySkin), main.width, faces, bodySkin), importance: ownColors && !realPeople ? petsImportant(even(map.importance), animals, main.width) : even(map.importance), faces: faces.filter((f) => ownColors || f.width * f.height >= main.width * main.height * ownFaceMin).map((f) => ({ ...f, hair: undefined, hairOwn: ownColors ? f.hair : headTop(f), colors: f.width * f.height < main.width * main.height * ownFaceMin ? SMALL_FACE_COLORS : undefined })), looseHair: ownColors ? hair : undefined, animals: ownColors && !realPeople ? animals : undefined, bodySkin, clothes: sheets <= 1 || !ownColors ? clothes : undefined, faceStyle: "own" as const, cutout }
-      : { ...main, data: colored(main, faces, bodySkin, twoLayers ? COLORFUL_PEOPLE : 1), importance: even(map.importance), faces, faceStyle: faceOn ? "card" : "shaded", cutout, animals, clothes, bodySkin, held },
+      : {
+          ...main,
+          data: colored(main, faces, bodySkin, twoLayers ? COLORFUL_PEOPLE : 1),
+          importance: even(map.importance),
+          faces,
+          faceStyle: faceOn ? "card" : "shaded",
+          cutout,
+          animals,
+          clothes,
+          bodySkin,
+          held,
+          ...(patternedPaper ? { edgeBarriers: patternedPaper.edgeBarriers } : {}),
+        },
     {
       ...budget(twoLayers ? PEOPLE_SHARE : 1),
       ...colorParams,
@@ -1040,13 +1122,42 @@ export async function makePage(
       fontFrac,
       KEY_DISTINCT[difficulty],
       natural && sheets > 1 && !extraColors ? 0 : COOL_BOOST[difficulty],
-      maxColors,
+      patternedPaper ? Math.min(maxColors, 23) : maxColors,
       maxPiece,
       ownColors,
       false,
       undefined,
       natural && sheets > 1 && !extraColors,
     );
+  }
+  if (patternedPaper) {
+    // Give the three neighboring warm mural colors clearer separation in the printed key.
+    const warmKeyColors: [number, number, number][] = [[184, 111, 32], [231, 145, 67], [245, 198, 91]];
+    for (let i = 0; i < warmKeyColors.length; i++) {
+      if (page.key[i + 18]) page.key[i + 18].rgb = warmKeyColors[i];
+    }
+    const colorNumbers = patternedPaper.colors.map((rgb) => {
+      const n = page.key.length + 1;
+      page.key.push({ n, rgb });
+      page.layers.forEach((layer, li) => {
+        layer.result.palette.push(rgb);
+        const next = new Uint8Array(page.numbers[li].length + 1);
+        next.set(page.numbers[li]);
+        next[next.length - 1] = n;
+        page.numbers[li] = next;
+      });
+      return n;
+    }) as [number, number];
+    page.patternOverlay = {
+      edges: patternedPaper.edgeBarriers,
+      diamondColor: patternedPaper.diamondColor,
+      colorNumbers,
+      width: main.width,
+      height: main.height,
+      x: 0,
+      y: 0,
+      scale: SCALE,
+    };
   }
   return { page, fit, shows: frame?.scene ?? photoRect, note, people: subjects.filter((s) => s.kind === "person").length, faces: faces.length };
 }

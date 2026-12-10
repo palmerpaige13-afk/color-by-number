@@ -143,6 +143,7 @@ export function mergeRegions(
    * of the piece's edge it shares.
    */
   surround = false,
+  edgeBarriers?: Float32Array,
 ): Uint8Array {
   const { labels, count } = comps;
   let live = count;
@@ -151,17 +152,23 @@ export function mergeRegions(
 
   // Adjacency: neighbor id -> shared border length.
   const adj: Map<number, number>[] = new Array(count);
-  for (let i = 0; i < count; i++) adj[i] = new Map();
-  const link = (a: number, b: number) => {
+  const edgeAdj: Map<number, number>[] = new Array(count);
+  for (let i = 0; i < count; i++) {
+    adj[i] = new Map();
+    edgeAdj[i] = new Map();
+  }
+  const link = (a: number, b: number, edge: number) => {
     adj[a].set(b, (adj[a].get(b) ?? 0) + 1);
     adj[b].set(a, (adj[b].get(a) ?? 0) + 1);
+    edgeAdj[a].set(b, (edgeAdj[a].get(b) ?? 0) + edge);
+    edgeAdj[b].set(a, (edgeAdj[b].get(a) ?? 0) + edge);
   };
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const p = y * w + x;
       const a = labels[p];
-      if (x < w - 1 && labels[p + 1] !== a) link(a, labels[p + 1]);
-      if (y < h - 1 && labels[p + w] !== a) link(a, labels[p + w]);
+      if (x < w - 1 && labels[p + 1] !== a) link(a, labels[p + 1], edgeBarriers?.[p * 2] ?? 0);
+      if (y < h - 1 && labels[p + w] !== a) link(a, labels[p + w], edgeBarriers?.[p * 2 + 1] ?? 0);
     }
   }
 
@@ -206,8 +213,11 @@ export function mergeRegions(
     for (const [nb, border] of adj[r]) {
       if (hasSameGroup && groupOf(nb) !== g) continue;
       if (groupOf(nb) === BLANK_GROUP && g !== BLANK_GROUP) continue;
+      const lineStrength = (edgeAdj[r].get(nb) ?? 0) / border;
+      // Uploaded patterned paper keeps its source lines: don't merge across a clear pale-fill edge.
+      if (edgeBarriers && lineStrength >= 0.65) continue;
       const d2 = labDist2(paletteLab, color[r] * 3, paletteLab, color[nb] * 3);
-      const d = around ? (Math.sqrt(d2) + SURROUND_DE) * (edge / border) : d2;
+      const d = (around ? (Math.sqrt(d2) + SURROUND_DE) * (edge / border) : d2) + lineStrength * 650;
       if (d < bestD || (d === bestD && border > bestBorder)) {
         bestD = d;
         bestD2 = d2;
@@ -223,13 +233,19 @@ export function mergeRegions(
     live--;
     area[target] += area[r];
     adj[target].delete(r);
+    edgeAdj[target].delete(r);
     for (const [nb, border] of adj[r]) {
       if (nb === target) continue;
+      const lineEdge = edgeAdj[r].get(nb) ?? 0;
       adj[nb].delete(r);
       adj[nb].set(target, (adj[nb].get(target) ?? 0) + border);
       adj[target].set(nb, (adj[target].get(nb) ?? 0) + border);
+      edgeAdj[nb].delete(r);
+      edgeAdj[nb].set(target, (edgeAdj[nb].get(target) ?? 0) + lineEdge);
+      edgeAdj[target].set(nb, (edgeAdj[target].get(nb) ?? 0) + lineEdge);
     }
     adj[r].clear();
+    edgeAdj[r].clear();
 
     flagged[target] = needsMerge(target, area[target]) ? 1 : 0;
     if (flagged[target]) heap.push(area[target], target);

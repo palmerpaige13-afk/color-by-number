@@ -431,10 +431,10 @@ export function HolidayGallery({ holiday }: { holiday: Holiday }) {
           )}
           {made && (
             <ul className="flex flex-wrap justify-center gap-3" aria-label="Color key">
-              {shown(made).page.key.map(({ n, rgb }) => (
+              {shown(made).page.key.map(({ n, rgb, markerCode }) => (
                 <li key={n} className="flex items-center gap-1.5">
                   <span className="h-7 w-7 rounded-md border border-zinc-300" style={{ background: `rgb(${rgb.join(",")})` }} />
-                  <span className="font-semibold">{shown(made).page.answers?.[n - 1] ?? n}</span>
+                  <span className="font-semibold">{shown(made).page.answers?.[n - 1] ?? n}{markerCode ? ` · ${markerCode}` : ""}</span>
                 </li>
               ))}
             </ul>
