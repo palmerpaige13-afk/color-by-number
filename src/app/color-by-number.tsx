@@ -713,7 +713,7 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
                     }`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- small static picture */}
-                    <img src={muralThumb(m)} alt="" className="aspect-[3/4] w-full object-cover" />
+                    <img src={muralThumb(m)} alt="" className={`aspect-[3/4] w-full ${m.id === "winter-village-skating" ? "bg-zinc-100 object-contain dark:bg-zinc-900" : "object-cover"}`} />
                     <span className="px-2 pt-1.5 text-sm font-semibold">{m.title}</span>
                     <span className="px-2 pb-1.5 text-xs text-zinc-500">{m.credit}</span>
                   </button>

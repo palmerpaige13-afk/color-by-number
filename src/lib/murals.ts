@@ -1,8 +1,6 @@
-// Ready-made mural pictures: tested to give every sheet plenty to color. All free to use
-// commercially: the paintings are public domain (the artists died over 100 years ago), the
-// photos are CC0 (from Unsplash, via Wikimedia Commons) or public domain (the temples). Files
-// are in public/murals, 2000 px on the long side. The sunflower field's tiny white sun is
-// tinted the yellow of its glow (white, it came out a teal dot).
+// Ready-made mural pictures: tested to give every sheet plenty to color. Source credits are
+// listed per image. Files are in public/murals, 2000 px on the long side. The sunflower field's
+// tiny white sun is tinted the yellow of its glow (white, it came out a teal dot).
 
 export interface MuralPicture {
   id: string;
@@ -15,6 +13,7 @@ export interface MuralPicture {
 
 export const MURAL_PICTURES: MuralPicture[] = [
   { id: "nutcracker-soldiers-cropped", title: "Nutcracker Soldiers", credit: "Cropped illustration", faces: true },
+  { id: "winter-village-skating", title: "Winter Village Skating", credit: "Provided by you", faces: true },
   { id: "christ-the-consolator", title: "Christ the Consolator", credit: "Carl Bloch", faces: true },
   { id: "sermon-on-the-mount", title: "The Sermon on the Mount", credit: "Carl Bloch", faces: true },
   { id: "good-shepherd", title: "The Good Shepherd", credit: "Bernhard Plockhorst", faces: true },
