@@ -22,7 +22,7 @@ const vectorMonths: SeasonalPageEntry[] = [
   { id: "seasonal-january", month: "January", emoji: "❄️", title: "Winter Village Skating", src: "/seasonal/december-village-letter.png", paletteSize: 25 },
   { id: "seasonal-february", month: "February", emoji: "💗", title: "Heart Tree", src: "/seasonal/february-heart-tree.jpg", paletteSize: 25 },
   { id: "seasonal-march", month: "March", emoji: "🌈", title: "Pot of Gold", src: "/seasonal/march-rainbow-pot.jpg", paletteSize: 25 },
-  { id: "seasonal-april", month: "April", emoji: "🌦️", title: "Spring Showers", src: "/seasonal/spring-showers-letter.jpg", paletteSize: 29 },
+  { id: "seasonal-april", month: "April", emoji: "🌦️", title: "Spring Showers", src: "/seasonal/spring-showers-letter.jpg", paletteSize: 25 },
   { id: "seasonal-may", month: "May", emoji: "🌼", title: "Wildflower Field", src: "/seasonal/may-wildflower-garden.jpg", paletteSize: 25 },
   { id: "seasonal-june", month: "June", emoji: "🏞️", title: "Mountain Lake", src: "/seasonal/june-mountain-lake.jpg", paletteSize: 25 },
   { id: "seasonal-july", month: "July", emoji: "🎆", title: "Fireworks & Flags", src: "/seasonal/july-fireworks.jpg", paletteSize: 25 },
