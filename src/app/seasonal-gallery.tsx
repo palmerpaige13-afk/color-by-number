@@ -5,10 +5,12 @@ import Link from "next/link";
 import { drawHalloweenPage, makeHalloweenPage } from "@/lib/halloween/make";
 import { makePage, type Photo } from "@/lib/make-page";
 import { drawPage, type Page } from "@/lib/page";
-import { pagePdf, saveFile, type DrawSheet } from "@/lib/page-pdf";
+import { pagePdf, pagesPdf, saveFile, type DrawSheet } from "@/lib/page-pdf";
 import { fitOnPaper, fontFraction, type Fit } from "@/lib/print";
 import { SEASONAL_PAGES, type SeasonalPageEntry } from "@/lib/seasonal";
 import { closestDeliMarker } from "@/lib/marker-colors";
+import { Checkout, paymentsOn } from "@/app/checkout";
+import { priceLabel } from "@/lib/price";
 
 interface MadeSeasonalPage {
   page: Page;
@@ -100,6 +102,10 @@ export function SeasonalGallery() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revealed, setRevealed] = useState(false);
+  const [paid, setPaid] = useState<Set<string>>(new Set());
+  const [paidAll, setPaidAll] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [payingAll, setPayingAll] = useState(false);
 
   useEffect(() => {
     if (made && canvasRef.current) void made.draw(canvasRef.current, made.page, revealed ? "colored" : "outline", 1);
@@ -140,15 +146,60 @@ export function SeasonalGallery() {
     }
   }
 
+  async function downloadAll() {
+    setBusy("Preparing all 12 Letter-size PDFs…");
+    setError(null);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    try {
+      const madePages: MadeSeasonalPage[] = [];
+      for (const entry of SEASONAL_PAGES) {
+        setBusy(`Preparing ${entry.month}…`);
+        madePages.push(await makeSeasonalPage(entry));
+      }
+      const pdf = await pagesPdf(madePages.map(({ page, fit, draw }) => ({ page, fit, draw })));
+      saveFile(pdf, "adult-seasonal-pages-all-12-months.pdf");
+    } catch {
+      setError("Sorry, the seasonal collection couldn't be prepared. Please try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-col gap-7 px-4 py-10 sm:px-8">
       <header>
         <Link href="/" className="text-sm font-semibold text-violet-700 hover:underline dark:text-violet-300">← All pages</Link>
-        <h1 className="mt-3 text-3xl font-bold tracking-tight">Seasonal Color by Number 🌷</h1>
+        <h1 className="mt-3 text-3xl font-bold tracking-tight">Adult Seasonal Color by Number 🌷</h1>
         <p className="mt-2 text-zinc-600 dark:text-zinc-400">
           Pick a month to color its seasonal picture. Each page takes about 30 minutes and prints on one Letter-size sheet.
         </p>
       </header>
+
+      <section className="flex flex-col gap-3 rounded-2xl bg-rose-50 p-4 dark:bg-rose-950/40 sm:flex-row sm:items-center">
+        <div className="flex-1">
+          <p className="font-bold text-rose-950 dark:text-rose-100">Get all 12 adult seasonal pages for {priceLabel("seasonal-all")}</p>
+          <p className="text-sm text-rose-900/80 dark:text-rose-200/80">Each month includes its Letter-size page and color key. Save $8 compared with buying all 12 separately.</p>
+        </div>
+        <button
+          type="button"
+          disabled={!!busy}
+          onClick={() => (paymentsOn && !paidAll ? setPayingAll(true) : void downloadAll())}
+          className="shrink-0 rounded-full bg-rose-700 px-5 py-2 font-semibold text-white transition hover:bg-rose-800 disabled:opacity-60"
+        >
+          {busy?.startsWith("Preparing all") ? busy : paymentsOn && !paidAll ? `Buy all 12: ${priceLabel("seasonal-all")}` : "Download all 12"}
+        </button>
+      </section>
+      {payingAll && (
+        <Checkout
+          product="seasonal-all"
+          onClose={() => setPayingAll(false)}
+          onPaid={() => {
+            setPaidAll(true);
+            setPayingAll(false);
+            void downloadAll();
+          }}
+        />
+      )}
 
       <section aria-label="Choose a month" className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
         {SEASONAL_PAGES.map((entry) => (
@@ -193,10 +244,26 @@ export function SeasonalGallery() {
             <button type="button" onClick={() => setRevealed((v) => !v)} className="rounded-full border border-zinc-300 px-5 py-2 font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
               {revealed ? "Show numbered page" : "Show finished picture"}
             </button>
-            <button type="button" onClick={() => void download()} disabled={!!busy} className="rounded-full bg-violet-600 px-5 py-2 font-semibold text-white hover:bg-violet-700 disabled:opacity-60">
-              Download Letter-size PDF
+            <button
+              type="button"
+              onClick={() => (paymentsOn && !paidAll && !paid.has(selected.id) ? setPaying(true) : void download())}
+              disabled={!!busy}
+              className="rounded-full bg-violet-600 px-5 py-2 font-semibold text-white hover:bg-violet-700 disabled:opacity-60"
+            >
+              {busy?.startsWith("Preparing your") ? busy : paymentsOn && !paidAll && !paid.has(selected.id) ? `Buy this page: ${priceLabel("seasonal")}` : "Download Letter-size PDF"}
             </button>
           </div>
+          {paying && (
+            <Checkout
+              product="seasonal"
+              onClose={() => setPaying(false)}
+              onPaid={() => {
+                setPaid((previous) => new Set(previous).add(selected.id));
+                setPaying(false);
+                void download();
+              }}
+            />
+          )}
         </section>
       )}
     </main>

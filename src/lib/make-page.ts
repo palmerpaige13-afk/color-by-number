@@ -4,6 +4,7 @@
 // both make pages exactly the same way.
 
 import { drawClipped } from "@/lib/draw";
+import { JESUS_FACE_GUIDES } from "@/lib/jesus-face-guides";
 import { benchCacheOn, benchGet, benchSet, photoKey } from "@/lib/detect/bench-cache";
 import { detectSubjects, findPeople } from "@/lib/detect/subjects";
 import { DIFFICULTY_PARAMS, WORKING_SIZE, type Difficulty, type RegionMask } from "@/lib/pipeline";
@@ -764,6 +765,8 @@ export interface PageChoices {
    * to color.
    */
   natural?: boolean;
+  /** A ready-made Jesus mural with hand-traced face contours. */
+  jesusMuralId?: string;
 }
 
 export interface MadePage {
@@ -780,7 +783,7 @@ export interface MadePage {
 /** Makes a page. `onStep` hears each step as it starts, and `onNote` what was found. */
 export async function makePage(
   photo: Photo,
-  { printSize, difficulty, paletteSize, maxShapes, faces: askedFaces, zoomOut, photoZoom = 1, colorful: askedColorful, ownColors = false, natural = false }: PageChoices,
+  { printSize, difficulty, paletteSize, maxShapes, faces: askedFaces, zoomOut, photoZoom = 1, colorful: askedColorful, ownColors = false, natural = false, jesusMuralId }: PageChoices,
   { onStep, onNote }: { onStep?: (step: string) => void; onNote?: (note: string) => void } = {},
 ): Promise<MadePage> {
   const { full } = photo;
@@ -788,7 +791,8 @@ export async function makePage(
   // Expert pages (ready-made animal art) are one detailed scene: no people or pets are looked
   // for, so nothing is cut out and simplified the way people are.
   const plain = difficulty === "expert";
-  let frame = plain ? null : photo.frame;
+  const curated = askedFaces && isMural(printSize) && jesusMuralId ? JESUS_FACE_GUIDES[jesusMuralId] : undefined;
+  let frame = plain || curated ? null : photo.frame;
   // Zoomed out: the whole photo around the people, not framed closer on them.
   if (frame && zoomOut) frame = { ...frame, scene: { x: 0, y: 0, width: full.width, height: full.height } };
   // A mural is many pages' worth of detail: more shapes in all (about MURAL_SHAPES_PER_SHEET
@@ -879,7 +883,27 @@ export async function makePage(
   const mainRect: Rect = frame?.subjects ?? photoRect;
   const foundKey = `${plain ? "plain" : !!frame} ${workingSize} ${Math.round(mainRect.x)} ${Math.round(mainRect.y)} ${Math.round(mainRect.width)} ${Math.round(mainRect.height)}`;
   let found = photo.found.get(foundKey) ?? (photo.key ? await benchGet<FoundSubjects>(`${photo.key}|${foundKey}`) : undefined);
-  if (found) photo.found.set(foundKey, found);
+  if (curated) {
+    const bitmap = await crop(full, mainRect);
+    const main = toWorkingImage(bitmap, workingSize);
+    bitmap.close();
+    const point = ([x, y]: [number, number]): [number, number] => [
+      (x * full.width / 500 - mainRect.x) * main.width / mainRect.width,
+      (y * full.height / 625 - mainRect.y) * main.height / mainRect.height,
+    ];
+    const subjects: SubjectBox[] = curated.map((guide) => {
+      const outline = guide.outline.map(point);
+      const xs = outline.map(p => p[0]), ys = outline.map(p => p[1]);
+      return {
+        kind: "face", x: Math.floor(Math.min(...xs)), y: Math.floor(Math.min(...ys)),
+        width: Math.ceil(Math.max(...xs) - Math.min(...xs)),
+        height: Math.ceil(Math.max(...ys) - Math.min(...ys)), outline,
+        features: [guide.mouth?.map(point) ?? [], ...(guide.eyes ?? []).map(e => e.map(point))],
+        colors: 7,
+      };
+    });
+    found = { main, subjects, animals: [], note: "Preserved the mural's traced facial features." };
+  } else if (found) photo.found.set(foundKey, found);
   else {
     const mainBitmap = frame || photoRect.width !== full.width || photoRect.height !== full.height ? await crop(full, mainRect) : full;
     const image = toWorkingImage(mainBitmap, workingSize);
@@ -1005,7 +1029,7 @@ export async function makePage(
     return runPipelineAsync(
     // Faces shown: the people straight from the photo; else hair, skin and clothes simplified.
     photoColors
-      ? { ...main, data: (sheets <= 1 ? calmSunsetSkin : keepData)(warmSkin(sheets > 1 && !ownColors ? liftShadowedFaces(colored(main, faces, bodySkin, twoLayers ? COLORFUL_PEOPLE : 1), main.width, faces) : colored(main, faces, bodySkin, twoLayers ? COLORFUL_PEOPLE : 1), main.width, faces, bodySkin), main.width, faces, bodySkin), importance: ownColors && !realPeople ? petsImportant(even(map.importance), animals, main.width) : even(map.importance), faces: faces.filter((f) => ownColors || f.width * f.height >= main.width * main.height * ownFaceMin).map((f) => ({ ...f, hair: undefined, hairOwn: ownColors ? f.hair : headTop(f), colors: f.width * f.height < main.width * main.height * ownFaceMin ? SMALL_FACE_COLORS : undefined })), looseHair: ownColors ? hair : undefined, animals: ownColors && !realPeople ? animals : undefined, bodySkin, clothes: sheets <= 1 || !ownColors ? clothes : undefined, faceStyle: "own" as const, cutout }
+      ? { ...main, data: curated ? main.data : (sheets <= 1 ? calmSunsetSkin : keepData)(warmSkin(sheets > 1 && !ownColors ? liftShadowedFaces(colored(main, faces, bodySkin, twoLayers ? COLORFUL_PEOPLE : 1), main.width, faces) : colored(main, faces, bodySkin, twoLayers ? COLORFUL_PEOPLE : 1), main.width, faces, bodySkin), main.width, faces, bodySkin), importance: ownColors && !realPeople ? petsImportant(even(map.importance), animals, main.width) : even(map.importance), faces: faces.filter((f) => ownColors || f.width * f.height >= main.width * main.height * ownFaceMin).map((f) => ({ ...f, hair: undefined, hairOwn: ownColors ? f.hair : headTop(f), colors: curated ? 7 : f.width * f.height < main.width * main.height * ownFaceMin ? SMALL_FACE_COLORS : undefined })), looseHair: ownColors ? hair : undefined, animals: ownColors && !realPeople ? animals : undefined, bodySkin, clothes: sheets <= 1 || !ownColors ? clothes : undefined, faceStyle: "own" as const, cutout }
       : {
           ...main,
           data: colored(main, faces, bodySkin, twoLayers ? COLORFUL_PEOPLE : 1),
@@ -1028,6 +1052,7 @@ export async function makePage(
       // Faces shown: smaller shapes are kept inside faces (eyes, brows, the smile), less so on
       // the small cards.
       ...(photoColors ? { partMinArea: params.minArea * FACE_DETAIL[difficulty], partMinRadius: params.minRadius * Math.sqrt(FACE_DETAIL[difficulty]) } : {}),
+      ...(curated ? { partMinArea: params.minArea * 0.14, partMinRadius: params.minRadius * 0.4 } : {}),
       minLabelRadius: minLabelRadius(pageWidth, mainScale, fontFrac),
       card,
       smallFaceNumbers: sheets > 1 && photoColors,
@@ -1128,7 +1153,15 @@ export async function makePage(
       false,
       undefined,
       natural && sheets > 1 && !extraColors,
+      undefined,
+      !!curated,
     );
+  }
+  if (curated && !frame) {
+    page.faceInk = curated.flatMap((guide) => (guide.ink ?? []).map((line) => line.map(([x, y]): [number, number] => [
+      (x * full.width / 500 - mainRect.x) * main.width / mainRect.width * SCALE,
+      (y * full.height / 625 - mainRect.y) * main.height / mainRect.height * SCALE,
+    ])));
   }
   if (patternedPaper) {
     // Give the three neighboring warm mural colors clearer separation in the printed key.

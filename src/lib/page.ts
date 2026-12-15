@@ -49,6 +49,8 @@ export interface Page {
    * answer of a multiplication problem: 12, 18, 24…). The colors stay numbered 1, 2, 3 inside.
    */
   answers?: number[];
+  /** Source-aligned facial feature strokes for curated paintings, in page pixels. */
+  faceInk?: [number, number][][];
   /** Optional source-derived linework for a repeated pale background pattern. */
   patternOverlay?: {
     edges: Float32Array;
@@ -223,6 +225,8 @@ export function buildPage(
   natural = false,
   /** The people's colors from the same mural without extra colors (see Page.peopleColors): kept exactly. */
   peopleFrom?: SceneColors,
+  /** Keep painted facial tones close to the source illustration. */
+  preserveFaceColors = false,
 ): Page {
   // Every color used anywhere, with how much of the page it covers.
   type Entry = { layer: number; index: number; rgb: RGB; area: number; kind: number; face?: string; natural?: boolean };
@@ -575,7 +579,7 @@ export function buildPage(
     // When no one's face is in the picture (cropped at the shoulders), skin-colored colors on
     // the people (arms, shoulders) keep the photo's own color: livelier, they turn orange.
     const bareSkin = !fixed(c) && noFaces && !c.hair && c.members.some((m) => layers[m.layer].people) && skinLike(c.lab);
-    return { n: i + 1, rgb: c.final ?? (bareSkin ? c.rgb : lively({ lab: c.lab, faces: isFace(c), hair: isHair(c) })) };
+    return { n: i + 1, rgb: c.final ?? (bareSkin || (preserveFaceColors && isFace(c)) ? c.rgb : lively({ lab: c.lab, faces: isFace(c), hair: isHair(c) })) };
   });
 
   // Colors that had to keep their own numbers though they came out nearly the same (two
@@ -589,7 +593,7 @@ export function buildPage(
     let moved = false;
     for (let i = 0; i < key.length; i++) {
       for (let j = i + 1; j < key.length; j++) {
-        if (isFace(clusters[i]) && isFace(clusters[j])) continue;
+        if ((isFace(clusters[i]) && isFace(clusters[j])) || (preserveFaceColors && (isFace(clusters[i]) || isFace(clusters[j])))) continue;
         if (fixed(clusters[i]) && fixed(clusters[j])) continue;
         const [la, lb] = [keyLabs[i], keyLabs[j]];
         const d = Math.sqrt(labDist2(la, 0, lb, 0));
@@ -1142,6 +1146,27 @@ export function drawPage(canvas: HTMLCanvasElement, page: Page, view: "outline" 
       ctx.fillText(text, layer.x + result.labelX[i] * scale, layer.y + result.labelY[i] * scale);
     }
   });
+  if (page.faceInk) {
+    ctx.save();
+    ctx.translate(-ox, -oy);
+    ctx.strokeStyle = view === "outline" ? "#444" : "#624238";
+    ctx.lineWidth = Math.max(0.8, fullW / 1400);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const line of page.faceInk) {
+      if (line.length < 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(line[0][0] * pxScale, line[0][1] * pxScale);
+      for (let i = 1; i < line.length - 1; i++) {
+        ctx.quadraticCurveTo(line[i][0] * pxScale, line[i][1] * pxScale,
+          (line[i][0] + line[i + 1][0]) * pxScale / 2, (line[i][1] + line[i + 1][1]) * pxScale / 2);
+      }
+      const end = line[line.length - 1];
+      ctx.lineTo(end[0] * pxScale, end[1] * pxScale);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 }
 
 /**

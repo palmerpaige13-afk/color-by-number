@@ -6,7 +6,8 @@ import { DESIGNS as HALLOWEEN, type HalloweenDesign } from "@/lib/halloween/desi
 import { THANKSGIVING } from "@/lib/holidays/thanksgiving";
 import { CHRISTMAS } from "@/lib/holidays/christmas";
 import { CHRISTMAS_OLDER, HALLOWEEN_OLDER, THANKSGIVING_OLDER } from "@/lib/holidays/older";
-import { CHRISTMAS_TEEN, HALLOWEEN_TEEN, THANKSGIVING_TEEN } from "@/lib/holidays/teen";
+import { HALLOWEEN_TEEN, THANKSGIVING_TEEN } from "@/lib/holidays/teen";
+import { CHRISTMAS_TEEN_REFRESHED } from "@/lib/holidays/christmas-teen-refresh";
 import type { Product } from "@/lib/price";
 
 /** Tailwind classes for a holiday's colors (written out in full so Tailwind keeps them). */
@@ -101,7 +102,7 @@ export const HOLIDAYS: Record<Holiday["id"], Holiday> = {
     product: "christmas",
     bundle: "christmas-all",
     older: { designs: CHRISTMAS_OLDER, product: "christmas-older", bundle: "christmas-older-all" },
-    teen: { designs: CHRISTMAS_TEEN, product: "christmas-teen", bundle: "christmas-teen-all" },
+    teen: { designs: CHRISTMAS_TEEN_REFRESHED, product: "christmas-teen", bundle: "christmas-teen-all" },
     theme: {
       banner: "bg-emerald-100 dark:bg-emerald-950",
       bannerTitle: "text-emerald-950 dark:text-emerald-100",

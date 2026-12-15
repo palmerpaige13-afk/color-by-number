@@ -21,6 +21,8 @@ export type Product =
   | "thanksgiving-teen-all"
   | "christmas-teen"
   | "christmas-teen-all"
+  | "seasonal"
+  | "seasonal-all"
   | "mural-2"
   | "mural-4"
   | "mural-9"
@@ -127,6 +129,16 @@ export const PRODUCTS: Record<Product, { cents: number; name: string; descriptio
     cents: 700,
     name: "All 10 hardest Christmas color-by-number pages (ages 10+)",
     description: "Every hardest Christmas page in one PDF, each with its color key, Letter size",
+  },
+  seasonal: {
+    cents: 150,
+    name: "Adult seasonal color-by-number page",
+    description: "One adult seasonal Letter-size color-by-number page with its color key",
+  },
+  "seasonal-all": {
+    cents: 1000,
+    name: "All 12 adult seasonal color-by-number pages",
+    description: "All twelve monthly adult seasonal pages in one PDF, each with its color key, Letter size",
   },
 };
 

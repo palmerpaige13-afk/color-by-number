@@ -570,7 +570,7 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
     }
     const { page, fit: pageFit, shows, people, faces } = await makePage(
       photo,
-      { printSize: pageSize, difficulty: testLevel() ?? difficulty, faces: withFaces, zoomOut: wide, photoZoom: cropZoom, colorful: muralMode && extraColors, ownColors: !muralMode, natural: muralMode && (!galleryPick || galleryPick === "nutcracker-soldiers-cropped") },
+      { printSize: pageSize, difficulty: testLevel() ?? difficulty, faces: withFaces, zoomOut: wide, photoZoom: cropZoom, colorful: muralMode && extraColors, ownColors: !muralMode, jesusMuralId: muralMode ? galleryPick ?? undefined : undefined, natural: muralMode && (!galleryPick || galleryPick === "nutcracker-soldiers-cropped") },
       { onStep: setBusy, onNote: setFocusNote },
     );
     setFit(pageFit);
@@ -702,7 +702,15 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
                   />
                 </label>
               </li>
-              {MURAL_PICTURES.map((m) => (
+            </ul>
+            {([
+              { title: "Jesus Christ", pictures: MURAL_PICTURES.filter((m) => m.group === "jesus") },
+              { title: "Other murals", pictures: MURAL_PICTURES.filter((m) => !m.group) },
+            ]).map(({ title, pictures }) => (
+              <section key={title} className="mt-6">
+                <h3 className="mb-3 text-lg font-semibold">{title}</h3>
+                <ul className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+              {pictures.map((m) => (
                 <li key={m.id}>
                   <button
                     type="button"
@@ -713,13 +721,15 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
                     }`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- small static picture */}
-                    <img src={muralThumb(m)} alt="" className={`aspect-[3/4] w-full ${m.id === "winter-village-skating" ? "bg-zinc-100 object-contain dark:bg-zinc-900" : "object-cover"}`} />
+                    <img src={muralThumb(m)} alt="" className={`aspect-[3/4] w-full ${m.id === "winter-village-skating" || m.id === "he-is-risen" ? "bg-zinc-100 object-contain dark:bg-zinc-900" : "object-cover"}`} />
                     <span className="px-2 pt-1.5 text-sm font-semibold">{m.title}</span>
                     <span className="px-2 pb-1.5 text-xs text-zinc-500">{m.credit}</span>
                   </button>
                 </li>
               ))}
-            </ul>
+                </ul>
+              </section>
+            ))}
           </div>
         )}
         {!muralMode && <div>
