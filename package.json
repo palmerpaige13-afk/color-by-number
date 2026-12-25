@@ -12,7 +12,7 @@
     "@mediapipe/tasks-vision": "^1.0.1",
     "@stripe/stripe-js": "^9.17.0",
     "mediapipe-vision-0-10-14": "npm:@mediapipe/tasks-vision@0.10.14",
-    "next": "16.3.6",
+    "next": "^16.5.3",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "stripe": "^22.6.2"
@@ -23,7 +23,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.3.6",
+    "eslint-config-next": "^16.5.3",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

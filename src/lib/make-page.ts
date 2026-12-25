@@ -445,7 +445,7 @@ function liftShadowedFaces(data: Uint8ClampedArray, width: number, faces: Subjec
 }
 
 /** Leaves the pixels as they are (see calmSunsetSkin). */
-const keepData = (d: Uint8ClampedArray, ..._rest: unknown[]) => d;
+const keepData = (d: Uint8ClampedArray) => d;
 
 /**
  * People lit by a low sun (golden hour, the sun behind them) have orange skin with bright sun

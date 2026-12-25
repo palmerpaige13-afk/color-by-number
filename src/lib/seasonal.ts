@@ -10,14 +10,6 @@ export interface SeasonalPageEntry {
   paletteSize?: number;
 }
 
-const entry = (month: string, emoji: string, title: string, source: HalloweenDesign): SeasonalPageEntry => ({
-  id: `seasonal-${month.toLowerCase()}`,
-  month,
-  emoji,
-  title,
-  design: { ...source, id: `seasonal-${month.toLowerCase()}`, title },
-});
-
 const vectorMonths: SeasonalPageEntry[] = [
   { id: "seasonal-january", month: "January", emoji: "❄️", title: "Winter Village Skating", src: "/seasonal/december-village-letter.png", paletteSize: 25 },
   { id: "seasonal-february", month: "February", emoji: "💗", title: "Heart Tree", src: "/seasonal/february-heart-tree.jpg", paletteSize: 25 },
