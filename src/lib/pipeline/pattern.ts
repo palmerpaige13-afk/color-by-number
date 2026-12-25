@@ -4,6 +4,8 @@ export interface PaleDiamondPattern {
   edgeBarriers: Float32Array;
   /** Alternating diamond color for pale-paper pixels; 255 marks foreground. */
   diamondColor: Uint8Array;
+  /** Unique grid cell for each paper pixel, or -1 outside the pattern. */
+  diamondCell: Int32Array;
   colors: [[number, number, number], [number, number, number]];
 }
 
@@ -160,6 +162,9 @@ export function clarifyPaleDiamondPattern(
   const edgeBarriers = new Float32Array(w * h * 2);
   const diamondColor = new Uint8Array(w * h);
   diamondColor.fill(255);
+  const diamondCell = new Int32Array(w * h).fill(-1);
+  const cellStride = Math.ceil((2 * w + h) / period) + 5;
+  const cellOffset = Math.ceil(h / period) + 2;
   const cell = (x: number, y: number) => [
     Math.floor((2 * x + y - phaseA) / period),
     Math.floor((2 * x - y - phaseB) / period),
@@ -170,6 +175,7 @@ export function clarifyPaleDiamondPattern(
       if (!isPalePaper(out, i)) continue;
       const [a, b] = cell(x, y);
       diamondColor[p] = (a + b) & 1;
+      diamondCell[p] = (a + 2) * cellStride + b + cellOffset;
       if (x + 1 < w && isPalePaper(out, (p + 1) * 4)) {
         const [ra, rb] = cell(x + 1, y);
         if (a !== ra || b !== rb) edgeBarriers[p * 2] = 1;
@@ -184,6 +190,7 @@ export function clarifyPaleDiamondPattern(
     data: out,
     edgeBarriers,
     diamondColor,
+    diamondCell,
     colors: [
       [Math.round(centers[0][0]), Math.round(centers[0][1]), Math.round(centers[0][2])],
       [Math.round(centers[1][0]), Math.round(centers[1][1]), Math.round(centers[1][2])],

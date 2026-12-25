@@ -14,6 +14,7 @@ import { type Difficulty } from "@/lib/pipeline";
 import { drawPage, type Page } from "@/lib/page";
 import { muralPdf, pagePdf, saveFile, sheetName } from "@/lib/page-pdf";
 import { loadPhoto, makePage, type Photo } from "@/lib/make-page";
+import { matchPageToDeliMarkers } from "@/lib/marker-colors";
 import { MURALS, PRINT_SIZES, isMural, levelFor, type Fit, type PrintSizeId } from "@/lib/print";
 
 /** While testing locally, ?level=expert tries the Expert level (no print size picks it). */
@@ -81,6 +82,7 @@ const PEEK_WIDTH = 1600;
 const MAX_LOG = 300;
 /** How many fixes can be undone. */
 const MAX_UNDO = 30;
+const DELI_MARKER_URL = "https://www.walmart.com/ip/Deli-60-Colors-Dual-Tip-Alcohol-Markers-Art-Markers-Set-Art-Supplies-Permanent-Marker-with-Storage-Box/228769291";
 
 
 /** A mural sheet shown big is drawn this many pixels wide (sharp on big screens). */
@@ -104,6 +106,9 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
   const [file, setFile] = useState<File | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [result, setResult] = useState<Page | null>(null);
+  /** Mural print keys can optionally use the user's Deli marker chart. */
+  const [useDeliMarkers, setUseDeliMarkers] = useState(false);
+  const originalPage = useRef<Page | null>(null);
   const [focusNote, setFocusNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   /** How far along making the page is (0-100), shown as a bar while it's being made. */
@@ -504,6 +509,9 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
 
   async function pickMuralPicture(m: MuralPicture) {
     setGalleryPick(m.id);
+    // This specific mural was prepared as a 16-sheet puzzle in the reference PDF,
+    // which keeps the nutcracker faces and diamond paper crisp.
+    if (m.id === "nutcracker-soldiers-cropped") setPrintSize("mural-16");
     toSheets();
     setShowFaces(m.faces);
     try {
@@ -522,6 +530,7 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
       return;
     }
     setError(null);
+    originalPage.current = null;
     setResult(null);
     setPhotoZoom(1);
     setFile(f);
@@ -529,6 +538,19 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
       if (old) URL.revokeObjectURL(old);
       return URL.createObjectURL(f);
     });
+  }
+
+  function chooseMarkerSet(useMarkers: boolean) {
+    if (useDeliMarkers === useMarkers) return;
+    setUseDeliMarkers(useMarkers);
+    if (!originalPage.current) return;
+    // The key and colors on the page change together. Remaking the palette resets any hand fixes.
+    setResult(useMarkers ? matchPageToDeliMarkers(originalPage.current) : originalPage.current);
+    setFixing(false);
+    setHistory([]);
+    setFixLog([]);
+    setPicked(null);
+    setHint(null);
   }
 
   /**
@@ -579,6 +601,7 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
     pageShows.current = shows;
     setPeek(false);
     made.current = { people, faces, shapes: page.shapes, colors: page.key.length };
+    originalPage.current = page;
     setFixLog([]);
     setPaid(false);
     setHelpState("idle");
@@ -589,7 +612,7 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
     setView({ z: 1, x: 0, y: 0 });
     setPicked(null);
     showResult.current = true;
-    setResult(page);
+    setResult(useDeliMarkers ? matchPageToDeliMarkers(page) : page);
     setReveal(50);
     setProgress(100);
     await new Promise((r) => setTimeout(r, 250));
@@ -652,6 +675,39 @@ export default function ColorByNumber({ mode = "photo" }: { mode?: "photo" | "mu
             : "Upload a photo, pick a print size, and get a printable color-by-number page."}
         </p>
       </header>
+
+      {muralMode && (
+        <section className="rounded-2xl border border-violet-200 bg-violet-50 p-4 print:hidden dark:border-violet-900 dark:bg-violet-950/30">
+          <h2 className="font-semibold">Want color-matched markers?</h2>
+          <p className="mt-1 text-sm text-zinc-700 dark:text-zinc-300">
+            Choose Yes to match each mural key to the closest Deli 60 marker colors and show the marker codes. Choose No to keep the original colors.{" "}
+            <a href={DELI_MARKER_URL} target="_blank" rel="noreferrer" className="font-semibold text-violet-700 underline hover:text-violet-900 dark:text-violet-300">
+              See the marker set at Walmart
+            </a>
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Use Deli markers">
+            <span className="mr-1 text-sm font-medium">Use these markers?</span>
+            {([true, false] as const).map((yes) => (
+              <button
+                key={String(yes)}
+                type="button"
+                role="radio"
+                aria-checked={useDeliMarkers === yes}
+                onClick={() => chooseMarkerSet(yes)}
+                className={`rounded-full px-4 py-1.5 text-sm font-semibold ${
+                  useDeliMarkers === yes
+                    ? "bg-violet-700 text-white"
+                    : "border border-violet-200 bg-white text-violet-900 hover:bg-violet-100 dark:border-violet-800 dark:bg-zinc-900 dark:text-violet-200"
+                }`}
+              >
+                {yes ? "Yes" : "No, use the original colors"}
+              </button>
+            ))}
+            {useDeliMarkers && <span className="text-xs text-zinc-500">Marker codes are printed beside the numbers.</span>}
+          </div>
+          {result && <p className="mt-2 text-xs text-zinc-500">Changing this choice resets any Fix it edits on the current page.</p>}
+        </section>
+      )}
 
       <section className="flex flex-col gap-6 print:hidden">
         {muralMode && (

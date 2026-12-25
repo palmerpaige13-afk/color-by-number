@@ -8,7 +8,7 @@ import { drawPage, type Page } from "@/lib/page";
 import { pagePdf, pagesPdf, saveFile, type DrawSheet } from "@/lib/page-pdf";
 import { fitOnPaper, fontFraction, type Fit } from "@/lib/print";
 import { SEASONAL_PAGES, type SeasonalPageEntry } from "@/lib/seasonal";
-import { closestDeliMarker } from "@/lib/marker-colors";
+import { matchPageToDeliMarkers } from "@/lib/marker-colors";
 import { Checkout, paymentsOn } from "@/app/checkout";
 import { priceLabel } from "@/lib/price";
 
@@ -40,21 +40,8 @@ async function makeSeasonalPage(entry: SeasonalPageEntry): Promise<MadeSeasonalP
       zoomOut: true,
       ownColors: false,
     });
-    // Match only seasonal pages to the user's Deli marker set. Merge colors that resolve
-    // to the same marker, and update each region's number to the resulting key entry.
-    const byMarker = new Map<string, { n: number; rgb: [number, number, number]; markerCode: string }>();
-    const oldToNew = new Map<number, number>();
-    for (const key of made.page.key) {
-      const marker = closestDeliMarker(key.rgb);
-      let entry = byMarker.get(marker.code);
-      if (!entry) {
-        entry = { n: byMarker.size + 1, rgb: marker.rgb, markerCode: marker.code };
-        byMarker.set(marker.code, entry);
-      }
-      oldToNew.set(key.n, entry.n);
-    }
-    made.page.key = [...byMarker.values()];
-    made.page.numbers = made.page.numbers.map((layer) => Uint8Array.from(layer, (n) => n ? (oldToNew.get(n) ?? n) : 0));
+    // Match seasonal pages to the user's Deli set, merging colors that resolve to the same marker.
+    const page = matchPageToDeliMarkers(made.page);
     const draw: DrawSheet = entry.id === "seasonal-november"
       ? (canvas, page, view, scale) => {
           drawPage(canvas, page, view, scale);
@@ -83,7 +70,7 @@ async function makeSeasonalPage(entry: SeasonalPageEntry): Promise<MadeSeasonalP
           ctx.restore();
         }
       : drawPage;
-    return { page: made.page, fit: made.fit, draw };
+    return { page, fit: made.fit, draw };
   }
   const design = entry.design!;
   const fit = fitOnPaper(400 / (design.height ?? 400), "letter");

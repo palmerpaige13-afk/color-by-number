@@ -1,0 +1,26 @@
+name: Keep Supabase active
+
+on:
+  schedule:
+    - cron: "23 */8 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Record a small activity row
+        env:
+          SUPABASE_URL: https://axdbxneqepcrlpfmwtjv.supabase.co
+          SUPABASE_KEY: sb_publishable_GbbXbeOcMGmqeU34fzFqBA_3tbPIOTR
+        run: >-
+          curl --fail --silent --show-error --retry 3 --retry-connrefused --retry-delay 5
+          --request POST "$SUPABASE_URL/rest/v1/visits"
+          --header "apikey: $SUPABASE_KEY"
+          --header "Authorization: Bearer $SUPABASE_KEY"
+          --header "Content-Type: application/json"
+          --header "Prefer: return=minimal"
+          --data '{"device":"computer","page":"/_keepalive","source":"keepalive","app_version":"keepalive"}'

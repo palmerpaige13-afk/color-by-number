@@ -39,6 +39,8 @@ export interface Page {
   shapes: number;
   /** Smallest readable number as a share of the page width, set by the print size. */
   fontFrac: number;
+  /** Murals need a number in every connected shape, including small pieces on a sheet edge. */
+  numberEveryShape?: boolean;
   /**
    * Per layer, per shape: text printed instead of the shape's number (a math problem whose
    * answer is the number). A shape too small for its text keeps the plain number.
@@ -55,6 +57,7 @@ export interface Page {
   patternOverlay?: {
     edges: Float32Array;
     diamondColor: Uint8Array;
+    diamondCell: Int32Array;
     colorNumbers: [number, number];
     width: number;
     height: number;
@@ -1112,8 +1115,18 @@ export function drawPage(canvas: HTMLCanvasElement, page: Page, view: "outline" 
     ctx.fillStyle = "#555";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    if (region) {
-      drawRegionNumbers(ctx, layer, page.numbers[li], W, H, MIN_FONT, MAX_FONT);
+    if (region || (page.numberEveryShape && page.patternOverlay)) {
+      const pattern = page.patternOverlay;
+      drawRegionNumbers(ctx, layer, page.numbers[li], W, H, MIN_FONT, MAX_FONT, {
+        everyShape: !!page.numberEveryShape,
+        answers: page.answers,
+        pattern: pattern ? {
+          ...pattern,
+          x: pattern.x * pxScale - ox,
+          y: pattern.y * pxScale - oy,
+          scale: pattern.scale * pxScale,
+        } : undefined,
+      });
       return;
     }
     for (let i = 0; i < result.regionCount; i++) {
@@ -1123,7 +1136,7 @@ export function drawPage(canvas: HTMLCanvasElement, page: Page, view: "outline" 
       // slightly smaller number (see HAIR_NUMBER).
       const kind = result.regionKind?.[i];
       const patch = kind === CLOTHES && (result.partGroup?.[result.regionColor[i]] ?? 0) >= PATCH_GROUP;
-      if (size < (kind === HAIR ? MIN_FONT * HAIR_BAND : kind === PET || kind === FACE || patch ? MIN_FONT * HAIR_NUMBER : MIN_FONT)) continue;
+      if (!page.numberEveryShape && size < (kind === HAIR ? MIN_FONT * HAIR_BAND : kind === PET || kind === FACE || patch ? MIN_FONT * HAIR_NUMBER : MIN_FONT)) continue;
       const n = page.numbers[li][result.regionColor[i]];
       let text = String(page.answers?.[n - 1] ?? n);
       let px = size;
@@ -1142,7 +1155,8 @@ export function drawPage(canvas: HTMLCanvasElement, page: Page, view: "outline" 
           }
         }
       }
-      ctx.font = `${Math.round(px)}px Arial, sans-serif`;
+      if (page.numberEveryShape) px = fitShapeNumber(ctx, text, result.labelRadius[i] * scale, px);
+      ctx.font = `${page.numberEveryShape ? px : Math.round(px)}px Arial, sans-serif`;
       ctx.fillText(text, layer.x + result.labelX[i] * scale, layer.y + result.labelY[i] * scale);
     }
   });
@@ -1169,10 +1183,17 @@ export function drawPage(canvas: HTMLCanvasElement, page: Page, view: "outline" 
   }
 }
 
+/** Largest number that fits inside the circle centered at the shape's label point. */
+function fitShapeNumber(ctx: CanvasRenderingContext2D, text: string, radius: number, maxSize: number): number {
+  ctx.font = "1px Arial, sans-serif";
+  const width = ctx.measureText(text).width;
+  return Math.min(maxSize, (1.76 * radius) / Math.hypot(width, 1));
+}
+
 /**
  * Numbers for the part of a layer showing on a W × H canvas (one sheet of a mural): the shapes
- * are cut at the canvas's edges, and each piece that's big enough gets its shape's number,
- * placed where the piece is widest.
+ * are cut at the canvas's edges. Place each number where its piece is widest. A mural's
+ * diamond pattern replaces the underlying shapes, so its cells get their own numbers too.
  */
 function drawRegionNumbers(
   ctx: CanvasRenderingContext2D,
@@ -1182,6 +1203,12 @@ function drawRegionNumbers(
   H: number,
   minFontPx: number,
   maxFontPx: number,
+  options: {
+    everyShape: boolean;
+    answers?: number[];
+    /** Pattern coordinates in canvas pixels. */
+    pattern?: NonNullable<Page["patternOverlay"]>;
+  },
 ) {
   const { result, x, y, scale } = layer;
   const { width: w, height: h, labels, regionColor, regionKind } = result;
@@ -1197,9 +1224,27 @@ function drawRegionNumbers(
   const piece = new Int32Array(cw * ch).fill(-1);
   const pieceShape: number[] = [];
   const stack: number[] = [];
+  const { pattern } = options;
+  const shapes = new Int32Array(cw * ch);
+  for (let p = 0; p < shapes.length; p++) {
+    const lx = x0 + (p % cw);
+    const ly = y0 + Math.floor(p / cw);
+    shapes[p] = labels[ly * w + lx];
+    if (pattern) {
+      const px = Math.floor((x + (lx + 0.5) * scale - pattern.x) / pattern.scale);
+      const py = Math.floor((y + (ly + 0.5) * scale - pattern.y) / pattern.scale);
+      if (px >= 0 && py >= 0 && px < pattern.width && py < pattern.height) {
+        const index = py * pattern.width + px;
+        const parity = pattern.diamondColor[index];
+        const cell = pattern.diamondCell[index];
+        // Keep diagonally touching diamonds separate even when they share a color.
+        if (parity < 2 && cell >= 0) shapes[p] = -1 - (cell * 2 + parity);
+      }
+    }
+  }
   for (let start = 0; start < cw * ch; start++) {
     if (piece[start] !== -1) continue;
-    const shape = labels[(y0 + Math.floor(start / cw)) * w + x0 + (start % cw)];
+    const shape = shapes[start];
     const id = pieceShape.length;
     pieceShape.push(shape);
     piece[start] = id;
@@ -1209,7 +1254,7 @@ function drawRegionNumbers(
       const px = p % cw;
       for (const q of [px > 0 ? p - 1 : -1, px < cw - 1 ? p + 1 : -1, p - cw, p + cw]) {
         if (q < 0 || q >= cw * ch || piece[q] !== -1) continue;
-        if (labels[(y0 + Math.floor(q / cw)) * w + x0 + (q % cw)] !== shape) continue;
+        if (shapes[q] !== shape) continue;
         piece[q] = id;
         stack.push(q);
       }
@@ -1218,11 +1263,27 @@ function drawRegionNumbers(
   const pts = labelPoints(piece, pieceShape.length, cw, ch, boundaryDistance(piece, cw, ch));
   for (let i = 0; i < pieceShape.length; i++) {
     const shape = pieceShape[i];
-    if (regionColor[shape] === result.background) continue;
+    if (shape >= 0 && regionColor[shape] === result.background) continue;
+    const n = shape < 0 ? pattern!.colorNumbers[(-1 - shape) % 2] : numbers[regionColor[shape]];
+    if (!n) continue;
     const size = Math.min(maxFontPx, pts.radius[i] * scale * 1.1);
-    if (size < (regionKind?.[shape] === HAIR ? minFontPx * HAIR_BAND : regionKind?.[shape] === PET || regionKind?.[shape] === FACE ? minFontPx * HAIR_NUMBER : minFontPx)) continue;
-    ctx.font = `${Math.round(size)}px Arial, sans-serif`;
-    ctx.fillText(String(numbers[regionColor[shape]]), x + (x0 + pts.x[i]) * scale, y + (y0 + pts.y[i]) * scale);
+    if (!options.everyShape && size < (regionKind?.[shape] === HAIR ? minFontPx * HAIR_BAND : regionKind?.[shape] === PET || regionKind?.[shape] === FACE ? minFontPx * HAIR_NUMBER : minFontPx)) continue;
+    const text = String(options.answers?.[n - 1] ?? n);
+    // A sheet can cut through a working pixel. Its center may lie outside the
+    // sheet, so center the label in the visible part of that pixel instead.
+    const cellX = x + (x0 + pts.x[i]) * scale;
+    const cellY = y + (y0 + pts.y[i]) * scale;
+    const visibleCenter = (center: number, limit: number) => {
+      const lo = Math.max(0, center - scale / 2);
+      const hi = Math.min(limit, center + scale / 2);
+      return (lo + hi) / 2;
+    };
+    const tx = visibleCenter(cellX, W);
+    const ty = visibleCenter(cellY, H);
+    const radius = Math.min(pts.radius[i] * scale, tx, W - tx, ty, H - ty);
+    const font = options.everyShape ? fitShapeNumber(ctx, text, radius, size) : size;
+    ctx.font = `${font}px Arial, sans-serif`;
+    ctx.fillText(text, tx, ty);
   }
 }
 

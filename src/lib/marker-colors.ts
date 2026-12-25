@@ -1,5 +1,6 @@
 import { labDist2, rgbToLab } from "@/lib/pipeline/color";
 import type { RGB } from "@/lib/pipeline";
+import type { Page } from "@/lib/page";
 
 /** The 60 Deli marker swatches, sampled from the chart the user supplied. */
 export const DELI_MARKERS: { code: string; rgb: RGB }[] = [
@@ -84,4 +85,29 @@ export function closestDeliMarker(rgb: RGB): { code: string; rgb: RGB; lab: Floa
     }
   });
   return { ...DELI_MARKERS[closest], lab: markerLabs[closest] };
+}
+
+/** Recolors a page with the closest Deli swatches and merges key entries using the same marker. */
+export function matchPageToDeliMarkers(page: Page): Page {
+  const byMarker = new Map<string, { n: number; rgb: RGB; markerCode: string }>();
+  const oldToNew = new Map<number, number>();
+  for (const key of page.key) {
+    const marker = closestDeliMarker(key.rgb);
+    let entry = byMarker.get(marker.code);
+    if (!entry) {
+      entry = { n: byMarker.size + 1, rgb: marker.rgb, markerCode: marker.code };
+      byMarker.set(marker.code, entry);
+    }
+    oldToNew.set(key.n, entry.n);
+  }
+  return {
+    ...page,
+    key: [...byMarker.values()],
+    numbers: page.numbers.map((layer) => Uint8Array.from(layer, (n) => n ? (oldToNew.get(n) ?? n) : 0)),
+    patternOverlay: page.patternOverlay ? {
+      ...page.patternOverlay,
+      colorNumbers: page.patternOverlay.colorNumbers.map((n) => oldToNew.get(n) ?? n) as [number, number],
+    } : undefined,
+    answers: page.answers ? [...byMarker.values()].map(({ n }) => page.answers?.[page.key.findIndex((key) => oldToNew.get(key.n) === n)] ?? n) : undefined,
+  };
 }

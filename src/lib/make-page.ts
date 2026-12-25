@@ -1184,6 +1184,7 @@ export async function makePage(
     page.patternOverlay = {
       edges: patternedPaper.edgeBarriers,
       diamondColor: patternedPaper.diamondColor,
+      diamondCell: patternedPaper.diamondCell,
       colorNumbers,
       width: main.width,
       height: main.height,
@@ -1192,5 +1193,8 @@ export async function makePage(
       scale: SCALE,
     };
   }
+  // Uploaded photos and murals both need a number inside every colorable shape,
+  // including the small details that were previously left unlabeled.
+  page.numberEveryShape = ownColors || isMural(printSize);
   return { page, fit, shows: frame?.scene ?? photoRect, note, people: subjects.filter((s) => s.kind === "person").length, faces: faces.length };
 }
